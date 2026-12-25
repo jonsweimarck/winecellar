@@ -5,11 +5,9 @@ on:
     branches: [master]
   push:
     branches: [master]
-  # Bara OSV-Scanner: nya sårbarheter kan bli kända utan att något ändras här.
-  # Måndagar (UTC). GitHub stänger av schemat i ett publikt repo efter 60 dagar
-  # utan aktivitet.
-  schedule:
-    - cron: '17 5 * * 1'
+  # Anropas av analys-veckovis.yml. Schemat ligger i en egen fil eftersom GitHub
+  # stänger av hela det schemalagda arbetsflödet efter 60 dagar utan aktivitet.
+  workflow_call:
 
 permissions:
   contents: read
@@ -50,11 +48,15 @@ jobs:
       # Misslyckas upplösningen av beroendena (deps.dev eller Maven Central nere)
       # blir koden ändå 1 och resultatet ofullständigt, och på master skulle det
       # stänga larm som åtgärdade. Då fälls jobbet före uppladdningen, och bara
-      # felraderna visas.
+      # felraderna och orsaksraden efter dem visas. Allt som skrivs ut från loggen
+      # går genom maskeringen, så att inget sårbarhets-ID hamnar i byggloggen.
       # Källan monteras skrivskyddad, på samma sökväg så att sökvägarna i
       # resultatet stämmer med repot. Resultatet skrivs i en egen katalog.
       - name: Skanna beroendena
         run: |
+          mask() {
+            sed -E 's/GHSA(-[0-9a-z]{4}){3}|(CVE|MAL|OSV|BIT-[a-z0-9]+)-[0-9]{4}-[0-9]+/[maskerat]/gI'
+          }
           mkdir "$RUNNER_TEMP/osv-out"
           status=0
           docker run --rm \
@@ -67,10 +69,11 @@ jobs:
             --output-file=/out/osv.sarif \
             > "$RUNNER_TEMP/osv.log" 2>&1 || status=$?
           if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
-            cat "$RUNNER_TEMP/osv.log"
+            mask < "$RUNNER_TEMP/osv.log"
             exit "$status"
           fi
-          if grep -E "Error running|failed resolution" "$RUNNER_TEMP/osv.log"; then
+          if grep -qE "Error running|failed resolution" "$RUNNER_TEMP/osv.log"; then
+            grep -A1 -E "Error running|failed resolution" "$RUNNER_TEMP/osv.log" | mask
             echo "::error::Beroendena kunde inte lösas upp; resultatet är ofullständigt och laddas inte upp."
             exit 1
           fi
@@ -78,6 +81,10 @@ jobs:
 
       - name: Ladda upp till code scanning
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        # Samma analysnyckel även när veckoflödet anropar. Annars härleds den ur
+        # anroparens filnamn, och larmen på master delas på två konfigurationer.
+        env:
+          CODEQL_ACTION_ANALYSIS_KEY: .github/workflows/analys.yml:osv-scanner
         continue-on-error: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
         with:
           sarif_file: ${{ runner.temp }}/osv-out/osv.sarif

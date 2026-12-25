@@ -39,8 +39,11 @@ publiceras den vägen.
 - Dependabot och OSV-Scanner överlappar bara delvis. Dependabots larm täcker endast de direkta beroendena,
   eftersom GitHubs beroendegraf för projektet inte innehåller de indirekta. De indirekta prövas av
   OSV-Scanner. Veckokörningen gör att en sårbarhet som blir känd utan att något ändras syns inom en vecka.
-- GitHub stänger av schemalagda flöden i publika repon efter 60 dagar utan aktivitet. Då upphör
-  veckokörningen, och därmed bevakningen av de indirekta beroendena, tills flödet slås på igen.
+- GitHub stänger av schemalagda arbetsflöden i publika repon efter 60 dagar utan aktivitet. Veckokörningen
+  ligger därför i ett eget flöde, så att analysen av varje ändring finns kvar. Bevakningen av de indirekta
+  beroendena mellan ändringarna upphör dock tills veckoflödet slås på igen.
+- Veckokörningen och körningen vid ändringar lämnar resultat som samma analys, så att ett fynd inte
+  dubbleras och kan stängas av vilken som helst av dem.
 - OSV-Scanner löser själv upp de indirekta beroendena, så versionerna kan i enstaka fall skilja sig från dem
   som byggverktyget väljer.
 - Vilken allvarlighet som ska stoppa en merge beslutas senare (WINE-71).
