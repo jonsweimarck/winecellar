@@ -103,7 +103,7 @@ class SettingsIT extends SharedPostgres {
 
             sida.locator("#minQuantityFilterFalt").fill("5");
             sida.locator("#minQuantityFilterFalt").press("Tab");
-            väntaPåSparandet(sida);
+            waitForSave(sida);
 
             sida.navigate(url("/"));
             sida.navigate(url("/installningar"));
@@ -129,7 +129,7 @@ class SettingsIT extends SharedPostgres {
 
             sida.locator("#minQuantityFilterFalt").fill("9");
             sida.locator("a[href='/export']").click();
-            väntaPåSparandet(sida);
+            waitForSave(sida);
 
             sida.navigate(url("/installningar"));
             assertThat(sida.locator("#minQuantityFilterFalt").inputValue()).isEqualTo("9");
@@ -168,7 +168,7 @@ class SettingsIT extends SharedPostgres {
                         });
                     }
                     """);
-            väntaPåSparandet(sida);
+            waitForSave(sida);
 
             sida.navigate(url("/installningar"));
             assertThat(sida.locator("#minQuantityFilterFalt").inputValue()).isEqualTo("5");
@@ -196,7 +196,7 @@ class SettingsIT extends SharedPostgres {
 
             sida.locator("#minQuantityFilterFalt").fill("7");
             sida.locator("#minQuantityFilterFalt").press("Tab");
-            väntaPåSparandet(sida);
+            waitForSave(sida);
 
             sida.navigate(url("/"));
             assertThat(sida.locator("#minQuantity").inputValue()).isEqualTo("7");
@@ -210,9 +210,9 @@ class SettingsIT extends SharedPostgres {
      * efterföljande `navigate()` krockar med omdirigeringen (det slog till på
      * Linux-körarna i GitHub Actions).
      */
-    private void väntaPåSparandet(Page sida) {
-        sida.locator(".toast").waitFor();
-        sida.waitForLoadState();
+    private void waitForSave(Page page) {
+        page.locator(".toast").waitFor();
+        page.waitForLoadState();
     }
 
     private Page öppnaInställningar(BrowserContext context) {
