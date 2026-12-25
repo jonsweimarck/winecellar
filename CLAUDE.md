@@ -1298,7 +1298,13 @@ i `infrastructure/excel/`.
   fångar alla fel tyst och har inga egna tester, så ett sådant fel syns bara som
   "kunde inte tolka". (5) Hibernate 7 lägger ett unikt constraint över
   `wine_tags(wine_id, tag)` (ddl-auto: update; finns det dubbletter loggas felet och
-  appen startar ändå utan constraint).
+  appen startar ändå utan constraint). (6) Tomcat 11 tillåter som standard bara 50 delar per multipart-request (och
+  512 byte rubriker per del) - `server.tomcat.max-part-count`/`max-part-header-size`
+  är höjda i `application.yml`. Fler bilder eller taggar än så ger annars 413, vilket
+  bara syns mot en riktig server (`MultipartLimitsIT`), inte i MockMvc. (7) Spring
+  Security kastar numera för lösenord över bcrypts 72 byte vid kodning;
+  `TruncatingPasswordEncoder` kapar på byte-nivå som förut (inte på teckengräns -
+  då går redan lagrade hashar inte att matcha).
 - **`cucumber-spring` kräver exakt en `@CucumberContextConfiguration`-klass
   så fort den finns på classpath** - annars kraschar hela Cucumber-suiten,
   inte bara de scenarier som faktiskt behöver Spring. Lägg inte till

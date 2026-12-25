@@ -98,6 +98,18 @@ class ForwardedHeadersIT extends SharedPostgres {
      * ser den, inte Tomcats egen, tidigare sessionscookie-generering. Se
      * klassens Javadoc.
      */
+    /** Bakom proxyn ska omdirigeringen till inloggningen vara absolut och https, inte appens interna adress. */
+    @Test
+    void skaOmdirigeraAbsolutMedHttpsBakomProxy() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Forwarded-Proto", "https");
+        headers.set("X-Forwarded-Host", "exempel.test");
+        ResponseEntity<String> svar = restTemplate.exchange("/", HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+        assertThat(svar.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(svar.getHeaders().getFirst(HttpHeaders.LOCATION)).isEqualTo("https://exempel.test/login");
+    }
+
     @Test
     void skaInteSättaSäkerSessionscookieTrotsForwardedHttpsHeader() {
         HttpHeaders headers = new HttpHeaders();
