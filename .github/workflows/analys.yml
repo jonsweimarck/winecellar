@@ -1,0 +1,97 @@
+name: Analys
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: analys-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Analyserna bara rapporterar (ADR 0030): fynd fäller aldrig ett jobb, men ett
+# verktyg som inte kan köras gör det.
+#
+# Repot är publikt, så fynden får inte hamna i byggloggen eller i en artefakt.
+# De laddas bara upp som SARIF till GitHubs code scanning.
+#
+# En PR från en fork eller från Dependabot kan ha en token som inte får skriva
+# till code scanning. Ett misslyckat uppladdningssteg fäller därför inte jobbet
+# där.
+jobs:
+  osv-scanner:
+    name: OSV-Scanner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Verktygets version står i Dockerfilen, låst på digest.
+      - name: Bygg OSV-Scanner
+        run: docker build --quiet --tag osv-scanner .github/osv-scanner
+
+      # All utskrift fångas i en fil. Avslutningskod 0 (inga fynd) och 1 (fynd)
+      # betyder att skanningen gick igenom; först vid andra koder visas filen.
+      # Arbetskatalogen monteras på samma sökväg, så att sökvägarna i
+      # resultatet stämmer med repot.
+      - name: Skanna beroendena
+        run: |
+          status=0
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            osv-scanner scan source \
+            --lockfile="$GITHUB_WORKSPACE/pom.xml" \
+            --format=sarif \
+            --output-file="$GITHUB_WORKSPACE/osv.sarif" \
+            > "$RUNNER_TEMP/osv.log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            cat "$RUNNER_TEMP/osv.log"
+            exit "$status"
+          fi
+          test -s osv.sarif
+
+      - name: Ladda upp till code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        continue-on-error: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') }}
+        with:
+          sarif_file: osv.sarif
+          category: osv-scanner
+
+  spotbugs:
+    name: SpotBugs med FindSecBugs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # --quiet: bara fel skrivs ut.
+      - name: Analysera koden
+        run: mvn -B -ntp --quiet compile spotbugs:spotbugs
+
+      - name: Ladda upp till code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        continue-on-error: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') }}
+        with:
+          sarif_file: target/spotbugsSarif.json
+          category: spotbugs

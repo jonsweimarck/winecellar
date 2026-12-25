@@ -63,3 +63,4 @@ WINE-36).
 | [0027](0027-mail-abuse-protection.md) | Skydd mot mailmissbruk - globala tak och honeypot, inget CAPTCHA eller IP-gräns | Accepted |
 | [0028](0028-stale-unverified-account-cleanup.md) | Övergivna overifierade konton och utgångna länkar städas vid inloggning | Accepted |
 | [0029](0029-ci-build-and-analysis-in-github-actions.md) | Varje ändring byggs och kontrolleras i GitHub Actions, skilt från deployen | Accepted |
+| [0030](0030-static-and-dependency-analysis-tools.md) | Analysverktygen är Dependabot, CodeQL, OSV-Scanner och SpotBugs med FindSecBugs | Accepted |
