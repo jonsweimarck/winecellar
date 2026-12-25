@@ -4,6 +4,7 @@ import com.example.winecellar.support.TestAccounts;
 import com.example.winecellar.support.SharedPostgres;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
@@ -57,8 +58,16 @@ class ForwardedHeadersIT extends SharedPostgres {
     private static final String ANVÄNDARNAMN = "forwardedHeadersTestUser";
     private static final String LÖSENORD = "testlösenord123";
 
-    @Autowired
     private TestRestTemplate restTemplate;
+
+    /**
+     * Följ inga omdirigeringar - testet läser Set-Cookie på själva 302-svaret. TestRestTemplate
+     * använder sedan Boot 3.4 JDK:ns HttpClient, som annars följer med även efter en POST.
+     */
+    @Autowired
+    void setRestTemplate(TestRestTemplate template) {
+        restTemplate = template.withRedirects(ClientHttpRequestFactorySettings.Redirects.DONT_FOLLOW);
+    }
 
     @Autowired
     private TestAccounts testAccounts;

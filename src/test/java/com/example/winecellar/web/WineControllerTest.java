@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
@@ -86,7 +86,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * varje POST/DELETE/multipart-anrop nedan har därför ett explicit
  * {@code .with(csrf())} utöver {@code user(...)}/inget alls. Ett försök att
  * lösa detta en gång för alla via en {@code MockMvcBuilderCustomizer}-bean
- * (defaultRequest) gav {@code @MockBean}-läckage mellan tester (stubbning
+ * (defaultRequest) gav {@code @MockitoBean}-läckage mellan tester (stubbning
  * från ett test smittade nästa) - orsaken oklar, men det explicita mönstret
  * här är beprövat säkert.
  */
@@ -103,14 +103,14 @@ class WineControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private WineService wineService;
 
-    @MockBean
+    @MockitoBean
     private LabelInterpretationService labelInterpretationService;
 
     /** SecurityConfigs userDetailsService-bean beror på UserRepository sedan WINE-11. */
-    @MockBean
+    @MockitoBean
     private UserRepository userRepository;
 
     /**
@@ -404,13 +404,13 @@ class WineControllerTest {
                 @Autowired
                 private PasswordEncoder passwordEncoder;
 
-                @MockBean
+                @MockitoBean
                 private WineService wineService;
 
-                @MockBean
+                @MockitoBean
                 private LabelInterpretationService labelInterpretationService;
 
-                @MockBean
+                @MockitoBean
                 private UserRepository userRepository;
 
                 @BeforeEach
