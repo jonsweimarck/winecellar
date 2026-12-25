@@ -1,0 +1,56 @@
+name: Bygg
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+# Flödet läser bara koden - det publicerar eller ändrar ingenting.
+permissions:
+  contents: read
+
+# En ny push till samma PR avbryter den föregående körningen. Körningar på
+# master avbryts inte, så att varje commit där får ett eget resultat.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: mvn verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Actions är låsta till en commit, inte en flyttbar versionstagg.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Alla motorer, inte bara Chromium: Playwright.create() hämtar annars
+      # de saknade mitt under testkörningen.
+      - name: Installera Playwrights webbläsare
+        run: >
+          mvn -B -ntp org.codehaus.mojo:exec-maven-plugin:3.1.0:java
+          -Dexec.mainClass=com.microsoft.playwright.CLI
+          -Dexec.classpathScope=test
+          -Dexec.args="install --with-deps"
+
+      - name: mvn verify
+        run: mvn -B -ntp verify
+
+      - name: Spara testrapporter vid fel
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testrapporter
+          path: |
+            target/surefire-reports
+            target/failsafe-reports
+          retention-days: 7

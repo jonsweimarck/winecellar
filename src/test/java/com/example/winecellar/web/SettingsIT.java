@@ -103,7 +103,7 @@ class SettingsIT extends SharedPostgres {
 
             sida.locator("#minQuantityFilterFalt").fill("5");
             sida.locator("#minQuantityFilterFalt").press("Tab");
-            sida.waitForLoadState();
+            waitForSave(sida);
 
             sida.navigate(url("/"));
             sida.navigate(url("/installningar"));
@@ -129,7 +129,7 @@ class SettingsIT extends SharedPostgres {
 
             sida.locator("#minQuantityFilterFalt").fill("9");
             sida.locator("a[href='/export']").click();
-            sida.waitForLoadState();
+            waitForSave(sida);
 
             sida.navigate(url("/installningar"));
             assertThat(sida.locator("#minQuantityFilterFalt").inputValue()).isEqualTo("9");
@@ -158,25 +158,17 @@ class SettingsIT extends SharedPostgres {
             // inom samma synkrona körning till EN faktisk nätverksrundtur
             // (den SISTA vinner - verifierat manuellt: bara ett POST-anrop,
             // med minQuantity=5, gick faktiskt ut på nätverket här) - precis
-            // det acceptabla utfallet uppgiften beskriver. `waitForResponse`
-            // (som börjar lyssna INNAN skriptet körs, inte efteråt) krävs
-            // för att inte råka missa/racea mot just den enda faktiska
-            // POST-rundtripen - ett vanligt `waitForLoadState()` anropat
-            // EFTER `evaluate()` hinner ibland köras innan Playwright ens
-            // hunnit registrera att en ny navigering är på gång, och en
-            // efterföljande egen `navigate()` skulle då kunna avbryta
-            // POST-anropet innan servern hunnit spara värdet.
-            sida.waitForResponse(response -> response.url().endsWith("/installningar/antal-flaskor-filter"),
-                    () -> sida.evaluate("""
-                            () => {
-                                const falt = document.getElementById('minQuantityFilterFalt');
-                                ['3', '4', '5'].forEach(varde => {
-                                    falt.value = varde;
-                                    falt.dispatchEvent(new Event('change', { bubbles: true }));
-                                });
-                            }
-                            """));
-            sida.waitForLoadState();
+            // det acceptabla utfallet uppgiften beskriver.
+            sida.evaluate("""
+                    () => {
+                        const falt = document.getElementById('minQuantityFilterFalt');
+                        ['3', '4', '5'].forEach(varde => {
+                            falt.value = varde;
+                            falt.dispatchEvent(new Event('change', { bubbles: true }));
+                        });
+                    }
+                    """);
+            waitForSave(sida);
 
             sida.navigate(url("/installningar"));
             assertThat(sida.locator("#minQuantityFilterFalt").inputValue()).isEqualTo("5");
@@ -204,11 +196,23 @@ class SettingsIT extends SharedPostgres {
 
             sida.locator("#minQuantityFilterFalt").fill("7");
             sida.locator("#minQuantityFilterFalt").press("Tab");
-            sida.waitForLoadState();
+            waitForSave(sida);
 
             sida.navigate(url("/"));
             assertThat(sida.locator("#minQuantity").inputValue()).isEqualTo("7");
         }
+    }
+
+    /**
+     * Väntar tills sparandet har gått hela vägen: POST, omdirigering och den
+     * nya sidan med sin återkopplingsbricka. `waitForLoadState()` duger inte -
+     * den gamla sidan är redan laddad, så den returnerar direkt och en
+     * efterföljande `navigate()` krockar med omdirigeringen (det slog till på
+     * Linux-körarna i GitHub Actions).
+     */
+    private void waitForSave(Page page) {
+        page.locator(".toast").waitFor();
+        page.waitForLoadState();
     }
 
     private Page öppnaInställningar(BrowserContext context) {
