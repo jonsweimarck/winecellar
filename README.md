@@ -385,20 +385,25 @@ fristående från flödet.
 
 ### Statisk analys och säkerhetsanalys
 
-Analyserna rapporterar bara - fynd fäller inte bygget. Valet av verktyg står
+Analyserna rapporterar bara - fynd fäller inte bygget, men en skanning som inte
+går igenom (t.ex. om beroendena inte kan lösas upp) gör det. Valet av verktyg står
 i [ADR 0030](docs/adr/0030-static-and-dependency-analysis-tools.md).
 
 | Verktyg | Vad det tittar på | När | Var resultaten syns |
 |---|---|---|---|
-| Dependabot | Sårbara och gamla versioner i Maven, GitHub Actions och OSV-Scanners image | Larm löpande, uppdaterings-PR:er varje vecka (`.github/dependabot.yml`) | Security → Dependabot, och som PR:ar |
+| Dependabot | Sårbarhetslarm för direkta beroenden (inte indirekta); gamla versioner i Maven, GitHub Actions och OSV-Scanners image | Larm löpande, uppdaterings-PR:er varje vecka (`.github/dependabot.yml`) | Security → Dependabot, och som PR:ar |
 | CodeQL (GitHubs standardinställning) | Java- och JavaScript-koden | PR och push till `master`, samt enligt GitHubs schema | Security → Code scanning |
-| OSV-Scanner | Kända sårbarheter i direkta och indirekta beroenden | PR och push till `master` (`.github/workflows/analys.yml`) | Security → Code scanning |
+| OSV-Scanner | Kända sårbarheter i direkta och indirekta beroenden | PR och push till `master`, samt varje måndag (`.github/workflows/analys.yml`) | Security → Code scanning |
 | SpotBugs med FindSecBugs | Den kompilerade Java-koden | PR och push till `master` (samma fil) | Security → Code scanning |
 
 Fliken Security kräver skrivrätt i repot. Fynd som en PR själv inför visas
 även som kommentarer och en kontroll på PR:en. OSV-Scanner och SpotBugs skriver
 inte ut fynden i byggloggen, eftersom repot är publikt. Secret scanning med push
 protection är påslaget i repot.
+
+Dependabots larm täcker bara de direkta beroendena; de indirekta bevakas av
+OSV-Scanner. GitHub stänger av schemalagda flöden i publika repon efter 60
+dagar utan aktivitet - slå då på flödet igen under fliken Actions.
 
 SpotBugs körs lokalt med
 
@@ -414,7 +419,7 @@ OSV-Scanner kan köras lokalt med Docker (Git Bash på Windows kräver
 
 ```
 docker build -t osv-scanner .github/osv-scanner
-docker run --rm -v "$PWD:/src" osv-scanner scan source --lockfile=/src/pom.xml
+docker run --rm -v "${PWD}:/src:ro" osv-scanner scan source --lockfile=/src/pom.xml
 ```
 
 ### Arbetsprocess
