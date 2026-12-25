@@ -376,6 +376,13 @@ som ett steg i CI innan `mvn verify`):
 mvn org.codehaus.mojo:exec-maven-plugin:3.1.0:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.classpathScope=test -Dexec.args="install"
 ```
 
+### Bygget i GitHub Actions
+
+`.github/workflows/build.yml` kör `mvn verify` på varje pull request mot
+`master` och på varje push till `master`. Misslyckas körningen sparas
+testrapporterna som en artefakt i sju dagar. Clever Clouds deploy är
+fristående från flödet.
+
 ### Arbetsprocess
 
 1. Gherkin-scenario tillsammans, innan kod skrivs
