@@ -12,7 +12,7 @@ att skydda - bland annat tidsberoende bokningsregler, vilket
 motiverade abstraktioner för att göra den logiken testbar och
 deterministisk oavsett när den kördes.
 
-`winecellar` är i praktiken en CRUD-app: ett vin har ett antal fält,
+Minovino är i praktiken en CRUD-app: ett vin har ett antal fält,
 och det finns ingen regel om *när* eller *under vilka förutsättningar*
 ett vin får sparas, ändras eller tas bort.
 
