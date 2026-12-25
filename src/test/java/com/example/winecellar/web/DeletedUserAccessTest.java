@@ -9,8 +9,8 @@ import com.example.winecellar.domain.User;
 import com.example.winecellar.domain.User.UserId;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -47,19 +47,19 @@ class DeletedUserAccessTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private WineService wineService;
 
-    @MockBean
+    @MockitoBean
     private LabelInterpretationService labelInterpretationService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
 
-    @MockBean
+    @MockitoBean
     private AdminService adminService;
 
-    @MockBean
+    @MockitoBean
     private UserRepository userRepository;
 
     @Test
@@ -68,13 +68,13 @@ class DeletedUserAccessTest {
 
         mockMvc.perform(get("/").with(user("spöke")))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("http://localhost/login"));
+                .andExpect(redirectedUrl("/login"));
         mockMvc.perform(get("/export/xlsx").with(user("spöke")))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("http://localhost/login"));
+                .andExpect(redirectedUrl("/login"));
         mockMvc.perform(get("/export/bilder.zip").with(user("spöke")))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("http://localhost/login"));
+                .andExpect(redirectedUrl("/login"));
 
         verify(wineService, never()).search(any(), any());
         verify(wineService, never()).listWines(any());
@@ -122,7 +122,7 @@ class DeletedUserAccessTest {
         when(userRepository.findByUsername("nyss")).thenReturn(Optional.empty());
         mockMvc.perform(get("/").session(session))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("http://localhost/login"));
+                .andExpect(redirectedUrl("/login"));
         verify(wineService, never()).search(any(), any());
     }
 }

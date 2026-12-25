@@ -4,8 +4,10 @@ import com.example.winecellar.support.TestAccounts;
 import com.example.winecellar.support.SharedPostgres;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -51,14 +53,23 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * ADR 0020 och CLAUDE.md, Kända fällor).
  */
 @SpringBootTest(webEnvironment = RANDOM_PORT)
+@AutoConfigureTestRestTemplate
 @TestPropertySource(properties = "winecellar.remember-me.key=forwarded-headers-test-nyckel")
 class ForwardedHeadersIT extends SharedPostgres {
 
     private static final String ANVÄNDARNAMN = "forwardedHeadersTestUser";
     private static final String LÖSENORD = "testlösenord123";
 
-    @Autowired
     private TestRestTemplate restTemplate;
+
+    /**
+     * Följ inga omdirigeringar - testet läser Set-Cookie på själva 302-svaret. TestRestTemplate
+     * använder sedan Boot 3.4 JDK:ns HttpClient, som annars följer med även efter en POST.
+     */
+    @Autowired
+    void setRestTemplate(TestRestTemplate template) {
+        restTemplate = template.withRedirects(HttpRedirects.DONT_FOLLOW);
+    }
 
     @Autowired
     private TestAccounts testAccounts;
@@ -87,6 +98,18 @@ class ForwardedHeadersIT extends SharedPostgres {
      * ser den, inte Tomcats egen, tidigare sessionscookie-generering. Se
      * klassens Javadoc.
      */
+    /** Bakom proxyn ska omdirigeringen till inloggningen vara absolut och https, inte appens interna adress. */
+    @Test
+    void skaOmdirigeraAbsolutMedHttpsBakomProxy() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("X-Forwarded-Proto", "https");
+        headers.set("X-Forwarded-Host", "exempel.test");
+        ResponseEntity<String> svar = restTemplate.exchange("/", HttpMethod.GET, new HttpEntity<>(headers), String.class);
+
+        assertThat(svar.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(svar.getHeaders().getFirst(HttpHeaders.LOCATION)).isEqualTo("https://exempel.test/login");
+    }
+
     @Test
     void skaInteSättaSäkerSessionscookieTrotsForwardedHttpsHeader() {
         HttpHeaders headers = new HttpHeaders();

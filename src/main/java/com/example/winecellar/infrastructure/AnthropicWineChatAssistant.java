@@ -4,7 +4,7 @@ import com.example.winecellar.application.WineChatAssistant;
 import com.example.winecellar.domain.ChatMessage;
 import com.example.winecellar.domain.Wine;
 import com.example.winecellar.domain.WineType;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;

@@ -2,8 +2,9 @@ package com.example.winecellar.infrastructure;
 
 import com.example.winecellar.application.InterpretedLabel;
 import com.example.winecellar.application.LabelInterpreter;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -49,7 +50,11 @@ public class AnthropicLabelInterpreter implements LabelInterpreter {
             """;
 
     private final RestClient restClient;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    // Jackson 3 avvisar som standard text efter första JSON-värdet. extractJson kan lämna kvar sådant
+    // (två {}-block i samma svar), och då ska det första fortfarande användas.
+    private final JsonMapper jsonMapper = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
     private final String model;
 
     public AnthropicLabelInterpreter(
@@ -108,10 +113,10 @@ public class AnthropicLabelInterpreter implements LabelInterpreter {
      */
     private Optional<InterpretedLabel> parseInterpretedLabel(String text) {
         try {
-            JsonNode json = objectMapper.readTree(extractJson(text));
+            JsonNode json = jsonMapper.readTree(extractJson(text));
             String name = nullableText(json, "name");
             String producer = nullableText(json, "producer");
-            Integer vintage = json.hasNonNull("vintage") ? json.get("vintage").asInt() : null;
+            Integer vintage = json.hasNonNull("vintage") ? json.get("vintage").asInt(0) : null;
             String country = nullableText(json, "country");
             String region = nullableText(json, "region");
             if (name == null && producer == null && vintage == null && country == null && region == null) {
@@ -124,7 +129,7 @@ public class AnthropicLabelInterpreter implements LabelInterpreter {
     }
 
     private static String nullableText(JsonNode json, String field) {
-        return json.hasNonNull(field) ? json.get(field).asText() : null;
+        return json.hasNonNull(field) ? json.get(field).asString("") : null;
     }
 
     private static String extractJson(String text) {

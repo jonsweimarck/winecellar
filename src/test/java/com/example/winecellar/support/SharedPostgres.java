@@ -2,7 +2,7 @@ package com.example.winecellar.support;
 
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * En enda Postgres-container för HELA testkörningen, delad av alla
@@ -30,7 +30,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  */
 public abstract class SharedPostgres {
 
-    protected static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16");
+    protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16");
 
     static {
         POSTGRES.start();

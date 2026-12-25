@@ -3,7 +3,8 @@ package com.example.winecellar.web;
 import com.example.winecellar.support.SharedPostgres;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * default-profilen (lokal utveckling) medvetet INTE tvingar samma flagga.
  */
 @SpringBootTest(webEnvironment = RANDOM_PORT)
+@AutoConfigureTestRestTemplate
 @ActiveProfiles("prod")
 @TestPropertySource(properties = "winecellar.remember-me.key=forwarded-headers-prod-test-nyckel")
 class ForwardedHeadersProdProfileIT extends SharedPostgres {
