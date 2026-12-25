@@ -4,9 +4,10 @@ import com.example.winecellar.support.TestAccounts;
 import com.example.winecellar.support.SharedPostgres;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
+import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -52,6 +53,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * ADR 0020 och CLAUDE.md, Kända fällor).
  */
 @SpringBootTest(webEnvironment = RANDOM_PORT)
+@AutoConfigureTestRestTemplate
 @TestPropertySource(properties = "winecellar.remember-me.key=forwarded-headers-test-nyckel")
 class ForwardedHeadersIT extends SharedPostgres {
 
@@ -66,7 +68,7 @@ class ForwardedHeadersIT extends SharedPostgres {
      */
     @Autowired
     void setRestTemplate(TestRestTemplate template) {
-        restTemplate = template.withRedirects(ClientHttpRequestFactorySettings.Redirects.DONT_FOLLOW);
+        restTemplate = template.withRedirects(HttpRedirects.DONT_FOLLOW);
     }
 
     @Autowired

@@ -34,7 +34,7 @@ dem:
 - Gherkin-scenario tillsammans med utvecklaren innan kod skrivs.
 - Surefire/Failsafe-uppdelningen: `*Test.java` (enhetstest, Surefire) vs
   `*IT.java` (acceptans-/UI-test, Failsafe, kräver `mvn verify`).
-- `@WebMvcTest` + `@MockBean` för webblagret, verifierar faktiskt renderad
+- `@WebMvcTest` + `@MockitoBean` för webblagret, verifierar faktiskt renderad
   HTML - inte bara `Model`-attribut.
 - Domänlagret är tunt - det här är i praktiken CRUD, ingen affärslogik
   att skydda (se [ADR 0001](docs/adr/0001-thin-domain-layer.md)). Bygg
@@ -676,7 +676,7 @@ användaren öppnat verifieringslänken och valt sitt lösenord där.
   så att tokens aldrig hamnar i produktionsloggar). Boots egen mail-autokonfig används
   inte (en tom `spring.mail.host` hade ändå aktiverat den). `MailConfig` bär även
   `Clock`-beanen (UTC) som tjänsterna använder - en `@Configuration` laddas inte av
-  `@WebMvcTest`, så en controller som beror på dem testas med `@MockBean` på tjänsterna.
+  `@WebMvcTest`, så en controller som beror på dem testas med `@MockitoBean` på tjänsterna.
 - **Nuläge, registrering/token (fällor att minnas):** `AccountWriter.activate` är EN transaktion:
   kontot måste fortfarande vara overifierat (annars ändras inget, lösenordet rörs aldrig),
   tokenet raderas villkorat (`UserTokenRepository.deleteById` returnerar om raden faktiskt
@@ -737,7 +737,7 @@ användaren öppnat verifieringslänken och valt sitt lösenord där.
   `@Primary` `MutableClock` (flyttbar tid) och `FakeMailSender`. `RegistrationSteps`
   flyttar klockan 2 h framåt före varje scenario så att rate-limitarna (singleton i
   minnet) inte läcker mellan scenarier. (3) Ett `@WebMvcTest` av en ny controller som
-  `@Import`ar `SecurityConfig` behöver ingen extra bean för mail - bara `@MockBean` på
+  `@Import`ar `SecurityConfig` behöver ingen extra bean för mail - bara `@MockitoBean` på
   den tjänst controllern använder.
 
 ## Etikettskanning (LLM) - nuläge
@@ -1282,9 +1282,23 @@ i `infrastructure/excel/`.
   testkonto).
 - `junit-platform-suite-engine` måste vara ett explicit beroende, inte bara
   `junit-platform-suite`.
-- **Mockito + nya JDK-versioner**: lås `mockito.version` och
-  `net.bytebuddy:byte-buddy(-agent)` om `@MockBean` börjar ge "Byte Buddy
-  could not instrument all classes" lokalt.
+- **Mockito + nya JDK-versioner**: ger `@MockitoBean` "Byte Buddy could not
+  instrument all classes" lokalt, lås tillfälligt `mockito.version`/
+  `byte-buddy.version` till nyare än Spring Boots BOM. Sedan Spring Boot 4.1.4
+  (WINE-70) finns inga sådana låsningar kvar - BOM:ens versioner räcker.
+- **Spring Boot 4 (WINE-70) - fällor att minnas:** (1) `poi-ooxml` drar in ett äldre
+  `commons-compress` än Testcontainers 2 vill ha, så `commons-lang3` är ett explicit
+  test-beroende; försvinner det faller alla IT på `NoClassDefFoundError`. (2) Spring
+  Security 7 svarar med en RELATIV `Location: /login`; i drift gör
+  `ForwardedHeaderFilter` den absolut igen, men i `@WebMvcTest` syns den relativa.
+  (3) `TestRestTemplate` följer omdirigeringar även efter POST - använd
+  `withRedirects(HttpRedirects.DONT_FOLLOW)` när 302-svaret själv ska testas.
+  (4) JSON är Jackson 3 (`tools.jackson`): konverteringar som `asInt()`/`asString()`
+  kastar där Jackson 2 gav ett standardvärde - ange standardvärdet. Anthropic-adaptrarna
+  fångar alla fel tyst och har inga egna tester, så ett sådant fel syns bara som
+  "kunde inte tolka". (5) Hibernate 7 lägger ett unikt constraint över
+  `wine_tags(wine_id, tag)` (ddl-auto: update; finns det dubbletter loggas felet och
+  appen startar ändå utan constraint).
 - **`cucumber-spring` kräver exakt en `@CucumberContextConfiguration`-klass
   så fort den finns på classpath** - annars kraschar hela Cucumber-suiten,
   inte bara de scenarier som faktiskt behöver Spring. Lägg inte till
@@ -1296,7 +1310,7 @@ i `infrastructure/excel/`.
   standardsäkerhet in istället - redan gröna kontrollertester börjar
   plötsligt få 401. Varje ny bean-parameter på en `@Bean`-metod i
   `SecurityConfig` måste dessutom speglas i ALLA `@WebMvcTest`-klasser
-  som importerar den (t.ex. ett nytt `@MockBean UserRepository` när
+  som importerar den (t.ex. ett nytt `@MockitoBean UserRepository` när
   `userDetailsService` fick ett nytt beroende).
 - **Playwright Javas `Playwright.create()` installerar alla tre
   webbläsarmotorer (Chromium, Firefox, WebKit), inte bara den som faktiskt

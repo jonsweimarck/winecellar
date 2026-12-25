@@ -1,6 +1,6 @@
 package com.example.winecellar.infrastructure;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -35,8 +35,8 @@ final class AnthropicApiClient {
      */
     static String extractResponseText(JsonNode response) {
         for (JsonNode block : response.path("content")) {
-            if ("text".equals(block.path("type").asText())) {
-                return block.path("text").asText();
+            if ("text".equals(block.path("type").asString(""))) {
+                return block.path("text").asString("");
             }
         }
         return "";

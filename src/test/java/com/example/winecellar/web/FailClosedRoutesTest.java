@@ -12,7 +12,7 @@ import com.example.winecellar.domain.Wine.WineId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
@@ -51,7 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, ImportPreviewService.class})
 class FailClosedRoutesTest {
 
-    private static final String LOGIN = "http://localhost/login";
+    private static final String LOGIN = "/login";
     private static final User FINNS = TestUsers.verifiedUser(new UserId(1L), "finns", "hash", Instant.now(), 1, false, false, Instant.now());
 
     @Autowired
