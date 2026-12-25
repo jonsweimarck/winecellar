@@ -187,8 +187,8 @@ public class RegistrationService {
                 log.warn("Verifieringstoken kunde inte utfärdas (samtidig begäran) för användare {}.", user.id());
                 return;
             }
-            mailSender.send(address, "Verifiera din e-postadress - Vinkällaren",
-                    "Välkommen till Vinkällaren!\n\n"
+            mailSender.send(address, "Verifiera din e-postadress - Minovino",
+                    "Välkommen till Minovino!\n\n"
                             + "Öppna länken nedan för att bekräfta din e-postadress och välja ett lösenord. Länken "
                             + "gäller i 24 timmar och kan bara användas en gång.\n\n"
                             + baseUrl + "/verifiera?token=" + token + "\n\n"

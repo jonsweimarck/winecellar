@@ -13,7 +13,7 @@ Accepted (2026-07-12, läskontot tillagt 2026-07-19)
 ## Context
 
 Systerprojektet `roombooking` skyddade bara en administrativ del av
-appen och hade ett legitimt anonymt läsläge. `winecellar` har ingen
+appen och hade ett legitimt anonymt läsläge. Minovino har ingen
 separat publik läsvy - varje del av appen låter i grunden en besökare
 ändra vinsamlingen, och appen var redan nåbar från det öppna nätet
 innan detta beslut togs.

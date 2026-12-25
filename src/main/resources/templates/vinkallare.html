@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="_csrf" th:content="${_csrf.token}">
     <meta name="_csrf_header" th:content="${_csrf.headerName}">
-    <title>Vinkällaren</title>
+    <title>Minovino</title>
     <th:block th:replace="~{fragments/tema :: tema}"></th:block>
     <script src="https://unpkg.com/htmx.org@2.0.2"></script>
     <script>
@@ -398,7 +398,7 @@
     </style>
 </head>
 <body>
-    <div th:replace="~{fragments/topprad :: topprad('Vinkällaren', null)}"></div>
+    <div th:replace="~{fragments/topprad :: topprad('Minovino', null)}"></div>
 
     <a class="knapp knapp-lagg-till-desktop" href="/wines/nytt">Lägg till vin</a>
     <a class="knapp-lagg-till-fab" href="/wines/nytt" aria-label="Lägg till vin" title="Lägg till vin">

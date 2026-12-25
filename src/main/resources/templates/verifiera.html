@@ -4,13 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
-    <title>Verifiera e-postadress - Vinkällaren</title>
+    <title>Verifiera e-postadress - Minovino</title>
     <th:block th:replace="~{fragments/tema :: tema}"></th:block>
     <th:block th:replace="~{fragments/inloggningsstil :: inloggningsstil}"></th:block>
 </head>
 <body>
     <main class="inloggningssida">
-        <h1 class="apptitel">Vinkällaren</h1>
+        <h1 class="apptitel">Minovino</h1>
 
         <!-- Öppnandet av länken förbrukar inget; knappen (POST) gör det. -->
         <form method="post" th:action="@{/verifiera}" th:unless="${failed}">

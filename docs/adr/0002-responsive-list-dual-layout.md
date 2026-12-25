@@ -6,7 +6,7 @@ Accepted (2026-07-12, tabellvyn omdesignad 2026-07-19/20)
 
 ## Context
 
-`winecellar` ska vara lika användbart på mobil som på dator - i
+Minovino ska vara lika användbart på mobil som på dator - i
 motsats till `roombooking`, som aldrig behövde verifiera visuellt
 beteende (bara innehållet i ett fragment av sidan), är just detta den
 svåra delen av det här projektet. Domänlagret är tunt (se
