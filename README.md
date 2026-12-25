@@ -1,8 +1,12 @@
-# winecellar
+# Minovino
 
 Webbapp för att hålla reda på en vinsamling - ersätter en Excel-fil
 (`Vinlista.xlsx`, en rad per vin). Läs- och skrivbar från både dator och
 mobil, deployad på Clever Cloud.
+
+Appen heter Minovino. Repot, projektet, Java-paketen och de tekniska
+namnen (t.ex. miljövariablerna `WINECELLAR_*`) heter fortfarande
+`winecellar`.
 
 Byggd i samma serie som `roombooking`, med samma process: Claude Code,
 Specification by Example, CI/CD. Se `docs/adr/` för arkitektur- och

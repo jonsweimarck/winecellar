@@ -92,8 +92,8 @@ public class PasswordResetService {
                         user.get().id());
                 return;
             }
-            mailSender.send(user.get().username(), "Återställ ditt lösenord - Vinkällaren",
-                    "Någon (förhoppningsvis du) har begärt att återställa lösenordet för ditt konto i Vinkällaren.\n\n"
+            mailSender.send(user.get().username(), "Återställ ditt lösenord - Minovino",
+                    "Någon (förhoppningsvis du) har begärt att återställa lösenordet för ditt konto i Minovino.\n\n"
                             + "Öppna länken nedan för att välja ett nytt lösenord. Länken gäller i 1 timme och kan "
                             + "bara användas en gång.\n\n"
                             + baseUrl + "/aterstall-losenord?token=" + token + "\n\n"
