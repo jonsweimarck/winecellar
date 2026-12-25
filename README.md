@@ -8,10 +8,9 @@ Appen heter Minovino. Repot, projektet, Java-paketen och de tekniska
 namnen (t.ex. miljövariablerna `WINECELLAR_*`) heter fortfarande
 `winecellar`.
 
-Byggd i samma serie som `roombooking`, med samma process: Claude Code,
-Specification by Example, CI/CD. Se `docs/adr/` för arkitektur- och
-designbesluten och varför de togs - den här filen beskriver bara
-nuläget.
+Utvecklas med Claude Code, Specification by Example och CI/CD. Se
+`docs/adr/` för arkitektur- och designbesluten och varför de togs - den
+här filen beskriver bara nuläget.
 
 ## Arkitektur
 
@@ -89,20 +88,19 @@ egennamn som syftar på svenska institutioner behåller sitt svenska namn
 (`munskankarna_review`, `systembolaget_*`).
 
 `munskankarna_rating` (Munskänkarnas egen bedömning av vinet) är
-begränsad till exakt de 29 värdena från källfilens `Listor`-flik.
+begränsad till exakt 29 fasta värden.
 `Rating` (`domain/Rating.java`) har korta konstantnamn (`R16`, `R14_5`)
 med den fulla svenska etiketten som ett separat fält;
 `Rating.fromLabel(text)` normaliserar mellanslag innan matchning.
-`own_rating` (det egna, personliga betyget) är sedan
-[ADR 0022](docs/adr/0022-own-rating-freetext.md) ren fritext - en
+`own_rating` (det egna, personliga betyget) är ren fritext, se
+[ADR 0022](docs/adr/0022-own-rating-freetext.md) - en
 användare kan i Inställningar välja att fylla i fältet via en dropdown
 med samma 29 etiketter i stället för att skriva fritt, men det som
 sparas är alltid bara textsträngen, aldrig en `Rating`-referens.
 
 Se [ADR 0004](docs/adr/0004-images-in-bytea.md) för varför bilder
 lagras i `bytea` och [ADR 0016](docs/adr/0016-quantity-also-mandatory.md)
-(som ersätter [ADR 0005](docs/adr/0005-only-name-required.md)) för varför
-`name` och `quantity` är de enda obligatoriska fälten.
+för varför `name` och `quantity` är de enda obligatoriska fälten.
 
 ### Flera användare
 
@@ -117,9 +115,8 @@ false) markerar en admin - se "Admin" under Säkerhet. `last_login_at`
 (`timestamptz`, NOT NULL) är senaste lyckade inloggning (formulär eller
 "håll mig inloggad"; sätts till `created_at` vid registrering) - visas på
 adminsidan. `email_verified` (boolean, NOT NULL, default false) är om
-användarnamnet (som sedan WINE-59 är en e-postadress) verifierats via mail -
-ett overifierat konto kan inte logga in; alla konton som fanns före WINE-59
-markerades som verifierade av migreringen. Tabell `user_tokens` (`user_id`,
+användarnamnet (en e-postadress) verifierats via mail - ett overifierat
+konto kan inte logga in. Tabell `user_tokens` (`user_id`,
 `purpose` [verifiering/återställning], `token_hash` unik, `expires_at`) håller
 engångstokens för verifierings- och återställningslänkar - bara hashen lagras.
 Se [ADR 0026](docs/adr/0026-email-username-verification-and-password-reset.md).
@@ -154,9 +151,7 @@ lagda till/borttagna på vinets sida för tillägg/redigering -
 ett textfält med en "Ny tagg"-knapp, tillagda taggar visas som
 borttagningsbara chips under fältet, i samma stil som filterchipsen i
 verktygsraden (se nedan). Fältet har autocomplete mot den inloggade
-användarens egna, redan använda taggar - en egen, enkel JS-dropdown
-(inte webbläsarens `<datalist>`, som visade sig inte fungera i mobila
-webbläsare). Förslagen dyker upp först när man börjat skriva något som
+användarens egna, redan använda taggar (en egen, enkel JS-dropdown). Förslagen dyker upp först när man börjat skriva något som
 matchar en befintlig tagg (ett tomt fält visar alltså ingen lista), och
 listan begränsas till det utrymme som faktiskt finns kvar ovanför/nedanför
 fältet - den scrollar internt i stället för att sticka ut utanför
@@ -211,7 +206,7 @@ bara nåbar via en delad länk, se AI-chattens vinnamnslänkar
 ([ADR 0024](docs/adr/0024-chat-wine-mention-links.md)) nedan.
 
 En vald filtrering/sökning/sortering minns sig dessutom kvar för hela
-webbläsarsessionen (sedan [ADR 0023](docs/adr/0023-session-scoped-filter-memory.md))
+webbläsarsessionen (se [ADR 0023](docs/adr/0023-session-scoped-filter-memory.md))
 - en navigering till en annan sida (Inställningar, redigera ett vin,
 ...) och tillbaka till startsidan visar samma filtrering igen, i
 stället för att nollställas. En explicit queryparameter (bokmärke,
@@ -226,8 +221,7 @@ tömmer minnet helt.
 
 En inloggad användare kan chatta fritt med en AI-assistent (samma
 Anthropic-integration som etikettskanningen) om hela sin vinsamling -
-`/chatt`, nås via hamburgarmenyn i toppraden (ersatte den tidigare
-direkta kugghjulslänken till Inställningar). Se
+`/chatt`, nås via hamburgarmenyn i toppraden. Se
 [ADR 0021](docs/adr/0021-wine-chat-conversational-llm-integration.md)
 för de arkitektoniska besluten.
 
@@ -259,15 +253,11 @@ för de arkitektoniska besluten.
 ## Säkerhet
 
 Hela appen kräver inloggning - formulärbaserad, med session, se
-[ADR 0013](docs/adr/0013-multi-user-accounts.md) (ersätter den
-ursprungliga HTTP Basic-modellen i
-[ADR 0009](docs/adr/0009-whole-app-http-basic-auth.md)). Vem som helst
+[ADR 0013](docs/adr/0013-multi-user-accounts.md). Vem som helst
 kan registrera ett eget konto på `/registrera` (med en e-postadress som
 användarnamn, se "E-post, verifiering och glömt lösenord" nedan) - varje konto får en
 helt privat, egen vinlista, ingen delning och ingen rollindelning för vanliga användare - det finns
-bara en enda adminroll, se "Admin" nedan
-(de tidigare hårdkodade `admin`/`readonly`-kontona och
-`WINECELLAR_ADMIN_PASSWORD` är borttagna).
+bara en enda adminroll, se "Admin" nedan.
 
 CSRF är påslaget (htmx-formulären skickar token via en
 `htmx:configRequest`-lyssnare, se `vinkallare.html`).
@@ -312,10 +302,7 @@ innehåll, inklusive länken, i loggen (gör aldrig det i produktion).
 **Att sätta i Clever Cloud:** `WINECELLAR_BASE_URL`, `WINECELLAR_MAIL_HOST`,
 `WINECELLAR_MAIL_PORT`, `WINECELLAR_MAIL_USERNAME`, `WINECELLAR_MAIL_PASSWORD` och
 `WINECELLAR_MAIL_FROM` (avsändaradressen måste vara godkänd hos SMTP-leverantören).
-Migreringen `db/migrations/2026-10-09-add-email-verification.sql` körs
-automatiskt av `schema.sql` vid uppstart (kan också köras för hand i förväg).
-
-**Skydd mot massregistrering (WINE-65):** `WINECELLAR_MAIL_MAX_PER_*`-taken gäller registrering och ny
+**Skydd mot massregistrering:** `WINECELLAR_MAIL_MAX_PER_*`-taken gäller registrering och ny
 länk gemensamt; "glömt lösenord" har en egen, separat budget (`WINECELLAR_MAIL_RESET_MAX_PER_*`). Båda räknas i minnet. Är taket
 nått skapas inget konto och inget mail skickas, men svaret är detsamma som vid en vanlig
 registrering. Registreringsformuläret har dessutom ett dolt honeypot-fält. En lyckad inloggning
@@ -326,7 +313,7 @@ STARTTLS när `WINECELLAR_MAIL_STARTTLS` är på.
 
 En användare kan vara admin (`users.is_admin`, se
 [ADR 0025](docs/adr/0025-admin-role-and-user-deletion.md)). Nya konton är
-aldrig admin och ingen befintlig användare blir det av migreringen - det
+aldrig admin - det
 första admin-kontot sätts manuellt i databasen:
 
 ```sql
@@ -343,11 +330,8 @@ server-side (`/admin/**` kräver rollen admin), inte bara genom att dölja
 knappar.
 
 Adminlistan visar också när varje konto skapades och när det senast loggade
-in (`users.last_login_at`, WINE-62), i formatet `yyyy-MM-dd HH:mm` i **UTC**
-(inte svensk tid; kolumnetiketterna säger "(UTC)"), utan sekunder. Befintliga
-konton fick migreringstidpunkten som senaste login
-(`db/migrations/2026-10-08-add-user-last-login-at.sql`). Konton som fanns före
-WINE-62 har migreringstidpunkten som senaste login tills de loggar in igen.
+in (`users.last_login_at`), i formatet `yyyy-MM-dd HH:mm` i **UTC**
+(inte svensk tid; kolumnetiketterna säger "(UTC)"), utan sekunder.
 
 Inloggningssidan har en "håll mig inloggad"-kryssruta (hash-baserad
 remember-me, se [ADR 0020](docs/adr/0020-remember-me-hash-based.md)) -
@@ -405,20 +389,12 @@ mvn org.codehaus.mojo:exec-maven-plugin:3.1.0:java -Dexec.mainClass=com.microsof
 ## Import och export av Excel-data
 
 En inloggad användare kan importera/exportera sin egen vinlista som
-`.xlsx`, i samma kolumnlayout som den ursprungliga `Vinlista.xlsx` -
-en webbfunktion (Fas 2, se
-[ADR 0014](docs/adr/0014-web-based-excel-import-export.md)), inte
-längre ett fristående kommandoradsverktyg. Den tidigare CLI-modulen
-(`tools/import-excel/`, se
-[ADR 0010](docs/adr/0010-excel-tool-standalone-module.md), Superseded
-av ADR 0014) är borttagen - `WineRowParser`/`WineRowWriter`/
-`ImageMatcher` lever kvar som återanvändbar kod i huvudappen
-(`infrastructure/excel/`).
+`.xlsx`, se [ADR 0014](docs/adr/0014-web-based-excel-import-export.md).
+Koden för det (`WineRowParser`, `WineRowWriter`, `ImageMatcher`) ligger i
+`infrastructure/excel/`.
 
 Kolumnlayouten (A-V på `Vin`-fliken) är hårdkodad i `WineRowParser`.
-Det finns ingen egen bild-kolumn (togs bort i WINE-32 - se
-[ADR 0011](docs/adr/0011-excel-image-roundtrip-dual-mechanism.md),
-Deprecated) - etikettbilder hanteras uteslutande via
+Det finns ingen egen bild-kolumn - etikettbilder hanteras uteslutande via
 `/export/bilder.zip`/mappuppladdningen, inte via själva kalkylbladet:
 
 | Kolumn | Fält | Kolumn | Fält |
@@ -441,7 +417,7 @@ webb-UI:t, se [ADR 0016](docs/adr/0016-quantity-also-mandatory.md)) - en
 rad som saknar något av de två fälten eller på annat sätt inte kan
 tolkas hoppas över, utan att stoppa resten av importen.
 
-**Taggar (kolumn L, WINE-51)** är en kommaseparerad lista - flera taggar
+**Taggar (kolumn L)** är en kommaseparerad lista - flera taggar
 skrivs `Favorit, Vardag`. En tagg som själv innehåller ett kommatecken
 citeras enligt standard CSV-citering (citattecken runt taggen,
 dubblerat citattecken för ett citattecken inuti taggen), t.ex.
@@ -479,7 +455,7 @@ steg:
    viner.
 2. **Commit** (`POST /import/commit`) - sparar de rader som är rena nya
    viner. Dubbletter sparas inte; användaren får rätta källfilen och
-   importera på nytt istället, se
+   importera på nytt, se
    [ADR 0018](docs/adr/0018-remove-import-duplicate-strategies.md).
 
 **Bilder i den uppladdade mappen skalas ned och konverteras till JPEG
@@ -502,6 +478,6 @@ inte listad här - det här repot är delat.
 
 - `docs/adr/` - arkitektur- och designbeslut med motivering
   (Architecture Decision Records).
-- `CLAUDE.md` - detaljerad, kronologisk utvecklingslogg för AI-assisterat
-  arbete i repot: kända fällor, testmetodik, och resonemang bakom
-  enskilda implementationsval som inte är arkitektoniska nog för en ADR.
+- `CLAUDE.md` - konventioner, nuläge per delsystem och kända fällor för
+  AI-assisterat arbete i repot.
+- `docs/devlog.md` - kronologisk utvecklingslogg.
