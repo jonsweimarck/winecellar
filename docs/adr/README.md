@@ -62,3 +62,4 @@ WINE-36).
 | [0026](0026-email-username-verification-and-password-reset.md) | E-postadress som användarnamn, verifiering via mail och "glömt lösenord" | Accepted |
 | [0027](0027-mail-abuse-protection.md) | Skydd mot mailmissbruk - globala tak och honeypot, inget CAPTCHA eller IP-gräns | Accepted |
 | [0028](0028-stale-unverified-account-cleanup.md) | Övergivna overifierade konton och utgångna länkar städas vid inloggning | Accepted |
+| [0029](0029-ci-build-and-analysis-in-github-actions.md) | Varje ändring byggs och kontrolleras i GitHub Actions, skilt från deployen | Accepted |
