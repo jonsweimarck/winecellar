@@ -1,5 +1,6 @@
 package com.example.winecellar.infrastructure.excel;
 
+import com.example.winecellar.application.WineLimits;
 import com.example.winecellar.domain.Rating;
 import com.example.winecellar.domain.Wine;
 import com.example.winecellar.domain.WineType;
@@ -92,12 +93,6 @@ public final class WineRowParser {
             "starkvin", WineType.FORTIFIED
     );
 
-    // Samma gränser som kolumnerna i databasen (WineEntity): en rad som inte ryms ska
-    // hoppas över redan här, annars faller commit-steget efter att tidigare rader sparats.
-    private static final int MAX_TEXT_LENGTH = 255;
-    private static final BigDecimal PRICE_LIMIT = new BigDecimal("100000000");
-    private static final BigDecimal VIVINO_LIMIT = BigDecimal.TEN;
-
     private static final Pattern LEADING_NUMBER = Pattern.compile("([0-9]+[.,]?[0-9]*)");
 
     private final DataFormatter dataFormatter = new DataFormatter(Locale.of("sv", "SE"));
@@ -111,7 +106,7 @@ public final class WineRowParser {
      */
     public Wine parse(Row row) {
         String name = shortText(row, COL_NAME, "namn");
-        Integer quantity = integer(row, COL_QUANTITY, "antal flaskor");
+        Integer quantity = quantity(row);
         if (name == null || quantity == null) {
             throw new RowMissingRequiredFieldsException(row.getRowNum() + 1, name == null, quantity == null);
         }
@@ -125,7 +120,7 @@ public final class WineRowParser {
                 .grapes(text(row, COL_GRAPES))
                 .producer(shortText(row, COL_PRODUCER, "producent"))
                 .name(name)
-                .vintage(integer(row, COL_VINTAGE, "årgång"))
+                .vintage(vintage(row))
                 .purchaseDate(date(row, COL_PURCHASE_DATE))
                 .price(price(row, COL_PRICE))
                 .quantity(quantity)
@@ -166,7 +161,7 @@ public final class WineRowParser {
 
     private BigDecimal price(Row row, int col) {
         BigDecimal price = parsedPrice(row, col);
-        if (price != null && price.abs().compareTo(PRICE_LIMIT) >= 0) {
+        if (price != null && !WineLimits.priceFits(price)) {
             throw new IllegalArgumentException(
                     "Rad " + (row.getRowNum() + 1) + ": priset är för stort (högst 99 999 999,99)");
         }
@@ -203,7 +198,7 @@ public final class WineRowParser {
                 ? cell.getNumericCellValue()
                 : Double.parseDouble(dataFormatter.formatCellValue(cell).replace(',', '.'));
         BigDecimal rating = BigDecimal.valueOf(value).setScale(1, RoundingMode.HALF_UP);
-        if (rating.abs().compareTo(VIVINO_LIMIT) >= 0) {
+        if (!WineLimits.vivinoFits(rating)) {
             throw new IllegalArgumentException(
                     "Rad " + (row.getRowNum() + 1) + ": Vivino-betyget är för stort (högst 9,9)");
         }
@@ -221,20 +216,38 @@ public final class WineRowParser {
         return dateTime.toLocalDate();
     }
 
-    private Integer integer(Row row, int col, String fieldName) {
+    private Integer quantity(Row row) {
+        Long quantity = integer(row, COL_QUANTITY, "antal flaskor");
+        if (quantity != null && !WineLimits.quantityFits(quantity)) {
+            throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1)
+                    + ": antalet flaskor är för stort (högst 100 000)");
+        }
+        return quantity == null ? null : quantity.intValue();
+    }
+
+    private Integer vintage(Row row) {
+        Long vintage = integer(row, COL_VINTAGE, "årgång");
+        if (vintage != null && !WineLimits.vintageFits(vintage)) {
+            throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1)
+                    + ": årgången är för stor (högst " + WineLimits.MAX_VINTAGE + ")");
+        }
+        return vintage == null ? null : vintage.intValue();
+    }
+
+    private Long integer(Row row, int col, String fieldName) {
         Cell cell = row.getCell(col);
         if (cell == null) {
             return null;
         }
         if (cell.getCellType() == CellType.NUMERIC) {
-            return (int) Math.round(cell.getNumericCellValue());
+            return Math.round(cell.getNumericCellValue());
         }
         String text = dataFormatter.formatCellValue(cell).trim();
         if (text.isEmpty()) {
             return null;
         }
         try {
-            return Integer.parseInt(text);
+            return (long) Integer.parseInt(text);
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(
                     "Rad " + (row.getRowNum() + 1) + ": kunde inte tolka " + fieldName + " ur \"" + text + "\"", e);
@@ -243,9 +256,9 @@ public final class WineRowParser {
 
     private String shortText(Row row, int col, String fieldName) {
         String value = text(row, col);
-        if (value != null && value.codePointCount(0, value.length()) > MAX_TEXT_LENGTH) {
+        if (!WineLimits.textFits(value)) {
             throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1) + ": " + fieldName
-                    + " är längre än " + MAX_TEXT_LENGTH + " tecken");
+                    + " är längre än " + WineLimits.MAX_TEXT_LENGTH + " tecken");
         }
         return value;
     }

@@ -969,6 +969,55 @@ class VinFormularIT extends SharedPostgres {
         return sida;
     }
 
+    /**
+     * WINE-74: efter ett avvisat inskick ska besked och råvärden synas i en riktig smal
+     * webbläsare. Råvärdet i ett tal-/datumfält syns bara om fältet visas som text (webbläsaren
+     * kastar det annars), vilket MockMvc inte kan bevisa.
+     */
+    @Test
+    void skaVisaFelOchBehållaRåvärdenISmalVyOchGåAttRätta() {
+        try (BrowserContext context = nyInloggadKontext(true)) {
+            Page sida = öppnaFormuläret(context);
+            String förLångt = "Långtnamn".repeat(30);
+            sida.locator("input[name=name]").fill(förLångt);
+            sida.locator("input[name=quantity]").fill("100001");
+            sida.locator("input[name=price]").fill("100000000");
+            // fill() vägrar ett femsiffrigt årtal, men datumväljaren tillåter det.
+            sida.locator("input[name=purchaseDate]").evaluate("e => e.value = '20000-01-01'");
+            sida.locator("#tagg-input").fill("Favorit");
+            sida.locator("#tagg-lagg-till").click();
+            sida.locator("#bild-input").setInputFiles(new FilePayload("etikett.png", "image/png", EN_PIXEL_PNG));
+            sida.locator("button[type=submit]").last().click();
+            sida.locator(".formularfel").waitFor();
+
+            assertThat(geometriskSynlig(sida, ".formularfel")).isTrue();
+            assertThat(sida.locator(".formularfel").textContent()).contains("Bilden behöver väljas igen");
+            assertThat(sida.locator("input[name=name]").inputValue()).isEqualTo(förLångt);
+            assertThat(sida.locator("input[name=quantity]").inputValue()).isEqualTo("100001");
+            assertThat(sida.locator("input[name=price]").inputValue()).isEqualTo("100000000");
+            assertThat(sida.locator("input[name=purchaseDate]").inputValue()).isEqualTo("20000-01-01");
+            assertThat(sida.locator("input[name=tags]").inputValue()).isEqualTo("Favorit");
+            for (Locator fel : sida.locator(".faltfel").all()) {
+                fel.scrollIntoViewIfNeeded();
+                assertThat((Boolean) fel.evaluate("el => { const r = el.getBoundingClientRect();"
+                        + " const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);"
+                        + " return r.width > 0 && t === el; }")).as(fel.textContent()).isTrue();
+            }
+            assertThat(sida.locator(".faltfel").count()).isEqualTo(5);
+            assertThat((Boolean) sida.evaluate(
+                    "() => document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+
+            sida.locator("input[name=name]").fill("Rättat vin");
+            sida.locator("input[name=quantity]").fill("100000");
+            sida.locator("input[name=price]").fill("250");
+            sida.locator("input[name=purchaseDate]").fill("2024-03-15");
+            sida.locator("button[type=submit]").last().click();
+
+            sida.waitForURL(url("/"));
+            assertThat(sida.locator("body").textContent()).contains("Rättat vin");
+        }
+    }
+
     private BrowserContext nyInloggadKontext() {
         return nyInloggadKontext(false);
     }

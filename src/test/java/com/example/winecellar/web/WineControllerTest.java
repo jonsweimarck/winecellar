@@ -2370,6 +2370,228 @@ class WineControllerTest {
         }
     }
 
+    /** WINE-74: värden som inte ryms ska ge formuläret tillbaka med besked, inte 500. */
+    @Nested
+    @DisplayName("när vinformuläret får värden som inte ryms")
+    class NärVärdenInteRyms {
+
+        private static final String FÖR_LÅNG = "x".repeat(256);
+
+        @Test
+        @DisplayName("ska visa alla fel på en gång, behålla allt ifyllt och inte spara något")
+        void skaVisaAllaFelPåEnGångVidTillägg() throws Exception {
+            String html = mockMvc.perform(post("/wines")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", FÖR_LÅNG)
+                            .param("producer", "p".repeat(256))
+                            .param("country", "c".repeat(256))
+                            .param("location", "l".repeat(256))
+                            .param("systembolagetProductNumber", "s".repeat(256))
+                            .param("price", "100000000")
+                            .param("vivinoRating", "10")
+                            .param("quantity", "100001")
+                            .param("vintage", "10000")
+                            .param("purchaseDate", "20000-01-01")
+                            .param("wineType", "BLUE")
+                            .param("munskankarnaRating", "R99")
+                            .param("region", "Piemonte")
+                            .param("tastingNotes", "Kraftfullt")
+                            .param("tags", "Favorit"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(html)
+                    .contains("Inget har sparats")
+                    .contains("Namnet är längre än 255 tecken")
+                    .contains("Producenten är längre än 255 tecken")
+                    .contains("Landet är längre än 255 tecken")
+                    .contains("Platsen är längre än 255 tecken")
+                    .contains("Produktnumret är längre än 255 tecken")
+                    .contains("Priset är för stort (högst 99 999 999,99)")
+                    .contains("Vivino-betyget är för stort (högst 9,9)")
+                    .contains("Antalet är för stort (högst 100 000)")
+                    .contains("Årgången är för stor (högst 9999)")
+                    .contains("Ange ett giltigt datum")
+                    .contains("Välj en vintyp i listan")
+                    .contains("Välj ett betyg i listan")
+                    .contains("value=\"" + FÖR_LÅNG + "\"")
+                    .contains("value=\"100000000\"")
+                    .contains("value=\"100001\"")
+                    .contains("value=\"20000-01-01\"")
+                    .contains("value=\"BLUE\"")
+                    .contains("value=\"R99\"")
+                    .contains("value=\"Piemonte\"")
+                    .contains(">Kraftfullt</textarea>")
+                    .contains("value=\"Favorit\"")
+                    .doesNotContain("maxlength")
+                    .doesNotContain("Bilden behöver väljas igen");
+            verify(wineService, never()).save(any());
+            verify(wineService, never()).checkForDuplicate(any(), any());
+        }
+
+        @Test
+        @DisplayName("ska behålla råvärden som inte är tal, i fält som då visas som text")
+        void skaBehållaRåvärdenSomInteÄrTal() throws Exception {
+            String html = mockMvc.perform(post("/wines")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", "Barolo")
+                            .param("price", "dyrt")
+                            .param("vivinoRating", "bra")
+                            .param("quantity", "många")
+                            .param("vintage", "19,5")
+                            .param("purchaseDate", "igår"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(html)
+                    .contains("Priset måste vara ett tal")
+                    .contains("Vivino-betyget måste vara ett tal")
+                    .contains("Antalet måste vara ett heltal")
+                    .contains("Årgången måste vara ett heltal")
+                    .contains("Ange ett giltigt datum");
+            for (String[] fält : new String[][] {
+                    {"price", "dyrt"}, {"vivinoRating", "bra"}, {"quantity", "många"},
+                    {"vintage", "19,5"}, {"purchaseDate", "igår"}}) {
+                assertThat(inputTag(html, fält[0])).contains("type=\"text\"").contains("value=\"" + fält[1] + "\"");
+            }
+            verify(wineService, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("ska ge besked även för tal som är större än vad Java rymmer")
+        void skaGeBeskedFörJättestoraTal() throws Exception {
+            String html = mockMvc.perform(post("/wines")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", "Barolo")
+                            .param("quantity", "99999999999")
+                            .param("vintage", "-99999999999")
+                            .param("price", "-1e999999999")
+                            .param("vivinoRating", "9.95"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(html)
+                    .contains("Antalet är för stort")
+                    .contains("Årgången är för stor")
+                    .contains("Priset är för stort")
+                    .contains("Vivino-betyget är för stort");
+            verify(wineService, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("ska säga att bilden måste väljas igen när en bild var vald")
+        void skaSägaAttBildenMåsteVäljasIgen() throws Exception {
+            String html = mockMvc.perform(multipart("/wines")
+                            .file(new MockMultipartFile("bild", "etikett.png", "image/png", new byte[] {1}))
+                            .with(user("testperson")).with(csrf())
+                            .param("name", "Barolo")
+                            .param("quantity", "100001"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(html).contains("Bilden behöver väljas igen").doesNotContain("alt=\"Nuvarande etikett\"");
+            verify(wineService, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("ska vid redigering visa formuläret för samma vin, med sparat namn i rubriken")
+        void skaVisaFormuläretIgenVidRedigering() throws Exception {
+            when(wineService.findById(eq(new WineId(1L)), any())).thenReturn(Optional.of(BAROLO));
+
+            String html = mockMvc.perform(post("/wines/1/redigera")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", FÖR_LÅNG)
+                            .param("quantity", "3")
+                            .param("price", "100000000"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(html)
+                    .contains("Redigera Barolo")
+                    .contains("action=\"/wines/1/redigera\"")
+                    .contains("action=\"/wines/1/radera\"")
+                    .contains("value=\"" + FÖR_LÅNG + "\"")
+                    .contains("value=\"100000000\"")
+                    .contains("Priset är för stort")
+                    .doesNotContain("Redigera " + FÖR_LÅNG);
+            verify(wineService, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("ska behålla fältets vanliga typ när webbläsaren kan visa råvärdet")
+        void skaBehållaFälttypenNärRåvärdetKanVisas() throws Exception {
+            String html = mockMvc.perform(post("/wines")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", "Barolo")
+                            .param("price", "100000000")
+                            .param("vivinoRating", "10")
+                            .param("quantity", "100001")
+                            .param("vintage", "10000")
+                            .param("purchaseDate", "20000-01-01"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            for (String name : new String[] {"price", "vivinoRating", "quantity", "vintage"}) {
+                assertThat(inputTag(html, name)).contains("type=\"number\"").contains("inputmode=");
+            }
+            assertThat(inputTag(html, "quantity")).contains("min=\"0\"").contains("value=\"100001\"");
+            assertThat(inputTag(html, "purchaseDate")).contains("type=\"date\"");
+            assertThat(html).contains("Ange ett giltigt datum (ÅÅÅÅ-MM-DD)");
+        }
+
+        @Test
+        @DisplayName("ska godta decimalkomma för pris och Vivino-betyg")
+        void skaGodtaDecimalkomma() throws Exception {
+            mockMvc.perform(post("/wines")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", "Barolo")
+                            .param("quantity", "1")
+                            .param("price", "249,50")
+                            .param("vivinoRating", "4,1")
+                            .param("confirmAdd", "true"))
+                    .andExpect(redirectedUrl("/"));
+
+            var saved = org.mockito.ArgumentCaptor.forClass(Wine.class);
+            verify(wineService).save(saved.capture());
+            assertThat(saved.getValue().price()).isEqualByComparingTo("249.50");
+            assertThat(saved.getValue().vivinoRating()).isEqualByComparingTo("4.1");
+        }
+
+        @Test
+        @DisplayName("ska inte spara negativa värden som formuläret annars spärrar med min=0")
+        void skaAvvisaNegativaVärden() throws Exception {
+            String html = mockMvc.perform(post("/wines")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", "Barolo")
+                            .param("quantity", "-5")
+                            .param("price", "-50")
+                            .param("vivinoRating", "-1"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(html)
+                    .contains("Antalet kan inte vara negativt")
+                    .contains("Priset kan inte vara negativt")
+                    .contains("Vivino-betyget kan inte vara negativt");
+            verify(wineService, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("ska ha samma högsta Vivino-betyg i fältet som på servern")
+        void skaHaSammaVivinoTakIFältet() throws Exception {
+            String html = mockMvc.perform(get("/wines/nytt").with(user("testperson")))
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(inputTag(html, "vivinoRating")).contains("max=\"9.9\"").contains("min=\"0\"");
+        }
+
+        private String inputTag(String html, String name) {
+            var matcher = java.util.regex.Pattern.compile("<input[^>]*name=\"" + name + "\"[^>]*>").matcher(html);
+            assertThat(matcher.find()).as("input " + name).isTrue();
+            return matcher.group();
+        }
+    }
+
     @Nested
     @DisplayName("när ett vin redigeras")
     class NärEttVinRedigeras {
