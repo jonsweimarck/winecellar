@@ -23,7 +23,7 @@
         <playwright.version>1.61.0</playwright.version>
         <!-- Excel-import/export (ADR 0014). Importen tolkar uppladdade filer, så
              håll versionen uppdaterad. -->
-        <poi.version>5.5.1</poi.version>
+        <poi.version>6.0.1</poi.version>
         <!-- Markdown-tolkning av chattassistentens svar (WINE-53) - se
              ChatMarkdownRenderer (web-paketet). -->
         <commonmark.version>0.24.0</commonmark.version>
