@@ -28,6 +28,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -333,6 +335,86 @@ class ImportControllerTest {
         assertThat(saved.vintage()).isNull();
         assertThat(saved.image()).isEqualTo(new byte[] {8, 8, 8});
         assertThat(saved.imageMimeType()).isEqualTo("image/jpeg");
+    }
+
+    /**
+     * WINE-73: en bildmapp med undermappar kan innehålla flera filer med samma
+     * filnamn. Det räknas som tvetydigt (samma regel som för "Barolo.jpg" +
+     * "Barolo.png"): vinet får ingen bild, även om filerna är identiska.
+     */
+    @Test
+    void skaSparaVinetUtanBildNärTvåFilerHarSammaNamn() throws Exception {
+        List<Wine> sparade = importeraBaroloOchRioja(
+                bildfil("sub1/Barolo.jpg"), bildfil("sub2/Barolo.jpg"));
+
+        assertThat(vinMedNamn(sparade, "Barolo").image()).isNull();
+        assertThat(vinMedNamn(sparade, "Barolo").imageMimeType()).isNull();
+    }
+
+    @Test
+    void skaSparaVinetUtanBildNärTreFilerHarSammaNamn() throws Exception {
+        List<Wine> sparade = importeraBaroloOchRioja(
+                bildfil("sub1/Barolo.jpg"), bildfil("sub2/Barolo.jpg"), bildfil("sub3/Barolo.jpg"));
+
+        assertThat(vinMedNamn(sparade, "Barolo").image()).isNull();
+    }
+
+    @Test
+    void skaBehållaTvetydighetenNärDubblaNamnBlandasMedEnAnnanÄndelse() throws Exception {
+        List<Wine> sparade = importeraBaroloOchRioja(
+                bildfil("sub1/Barolo.jpg"), bildfil("sub2/Barolo.jpg"), bildfil("Barolo.png"));
+
+        assertThat(vinMedNamn(sparade, "Barolo").image()).isNull();
+    }
+
+    @Test
+    void skaGeÖvrigaVinerSinaBilderTrotsDubblaNamn() throws Exception {
+        List<Wine> sparade = importeraBaroloOchRioja(
+                bildfil("sub1/Barolo.jpg"), bildfil("sub2/Barolo.jpg"), bildfil("sub2/Muga_Rioja_2020.jpg"));
+
+        assertThat(vinMedNamn(sparade, "Barolo").image()).isNull();
+        assertThat(vinMedNamn(sparade, "Rioja").image()).isEqualTo(new byte[] {1, 2, 3});
+    }
+
+    /** Torrkör och committar en fil med två nya viner: "Barolo" (bara namn) och "Rioja". */
+    private List<Wine> importeraBaroloOchRioja(MockMultipartFile... bilder) throws Exception {
+        when(wineService.checkForDuplicate(any(), eq(MIN_ANVÄNDARE_ID)))
+                .thenReturn(new DuplicateCheck.NoDuplicate());
+        MockMultipartFile fil = new MockMultipartFile("fil", "vinlista.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsxMedBaroloOchRioja());
+        MockMultipartHttpServletRequestBuilder builder = multipart("/import").file(fil);
+        for (MockMultipartFile bild : bilder) {
+            builder = builder.file(bild);
+        }
+        MvcResult result = mockMvc.perform(builder.with(user("testperson")).with(csrf()))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        mockMvc.perform(post("/import/commit")
+                        .session((MockHttpSession) result.getRequest().getSession())
+                        .with(user("testperson")).with(csrf()))
+                .andExpect(status().is3xxRedirection());
+
+        ArgumentCaptor<Wine> captor = ArgumentCaptor.forClass(Wine.class);
+        verify(wineService, times(2)).save(captor.capture());
+        return captor.getAllValues();
+    }
+
+    private static Wine vinMedNamn(List<Wine> viner, String namn) {
+        return viner.stream().filter(vin -> vin.name().equals(namn)).findFirst().orElseThrow();
+    }
+
+    private byte[] xlsxMedBaroloOchRioja() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Vin");
+            skrivRad(sheet, 0, "Rubrik", "", "", 0, 0);
+            skrivRad(sheet, 1, "Barolo", "", "Rött", 0, 1);
+            skrivRad(sheet, 2, "Rioja", "Muga", "Rött", 2020, 1);
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            return out.toByteArray();
+        }
     }
 
     /**

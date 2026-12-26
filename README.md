@@ -529,6 +529,11 @@ INTE ger tillbaka bit-identiska bilder, bara visuellt likvärdiga - en
 medveten avvägning, se
 [ADR 0015](docs/adr/0015-bulk-import-images-lossy-jpeg.md).
 
+Har flera bildfiler samma namn (t.ex. i olika undermappar, eller
+`Barolo.jpg` och `Barolo.png`, som båda blir JPEG vid nedskalningen) är
+det tvetydigt vilken som avses, och vinet importeras utan bild - även
+om filerna är identiska.
+
 ## Deploy
 
 **Clever Cloud**, GitHub-länkad autodeploy, `clevercloud/maven.json`

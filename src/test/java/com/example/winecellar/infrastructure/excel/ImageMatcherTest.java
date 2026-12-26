@@ -76,6 +76,16 @@ class ImageMatcherTest {
     }
 
     @Test
+    void skaRäknaSammaFilnamnIOlikaUndermapparSomTvetydigt() throws Exception {
+        Files.write(imageFolder.resolve("Barolo.jpg"), new byte[] {1});
+        Files.write(Files.createDirectory(imageFolder.resolve("sub")).resolve("Barolo.jpg"), new byte[] {1});
+
+        ImageMatcher matcher = new ImageMatcher(imageFolder);
+
+        assertThat(matcher.findImage(null, "Barolo", null)).isNull();
+    }
+
+    @Test
     void skaMatchaViaFullständigIdentitetNärProducentOchÅrgångÄrSatta() throws Exception {
         // Två viner som delar namn - bara identitetskonventionen kan skilja dem åt.
         Files.write(imageFolder.resolve("Pio Cesare_Barolo_2018.jpg"), new byte[] {1});

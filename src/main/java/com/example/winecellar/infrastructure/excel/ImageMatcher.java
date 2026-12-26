@@ -40,9 +40,11 @@ import java.util.stream.Stream;
  * matchning, ingen gissning"-princip som redan gällde för den namn-bara
  * varianten.
  *
- * Om flera filer i mappen har samma filnamnsstam (t.ex. "Barolo.jpg" och
- * "Barolo.png") är det tvetydigt vilken som ska användas - den stammen
- * hoppas då över med en varning istället för att gissa. Gäller lika för
+ * Om flera filer i mappen, inklusive dess undermappar, har samma
+ * filnamnsstam (t.ex. "Barolo.jpg" och "Barolo.png", eller två
+ * "Barolo.jpg" i olika mappar, även om de är identiska) är det tvetydigt
+ * vilken som ska användas - den stammen hoppas då över med en varning
+ * istället för att gissa. Gäller lika för
  * alla konventioner, eftersom de bara är strängar i samma
  * uppslagstabell.
  */
@@ -72,7 +74,7 @@ public final class ImageMatcher {
 
     public ImageMatcher(Path imageFolder) throws IOException {
         Map<String, List<Path>> candidatesByStem = new HashMap<>();
-        try (Stream<Path> files = Files.list(imageFolder)) {
+        try (Stream<Path> files = Files.walk(imageFolder)) {
             for (Path file : files.filter(Files::isRegularFile).toList()) {
                 String fileName = file.toFile().getName();
                 int dotIndex = fileName.lastIndexOf('.');
