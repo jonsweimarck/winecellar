@@ -248,6 +248,11 @@ public class ImportController {
                 if (!target.startsWith(imagesDir) || target.equals(imagesDir)) {
                     continue;
                 }
+                // Samma filnamn igen (t.ex. från olika undermappar, WINE-73): spara i en egen
+                // undermapp, så att ImageMatcher ser båda och räknar namnet som tvetydigt.
+                if (Files.exists(target)) {
+                    target = Files.createTempDirectory(imagesDir, "dubblett-").resolve(baseName);
+                }
                 Files.copy(bild.getInputStream(), target);
             }
         }
