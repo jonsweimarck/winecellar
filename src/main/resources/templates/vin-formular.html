@@ -146,6 +146,10 @@
            så att HELA pillen (inte bara den dolda kryssrutan) är
            klickbar/tryckbar, med mus, touch och tangentbord. */
         .chip-tagg { cursor: pointer; }
+        /* En tagg utan mellanslag (t.ex. en för lång, WINE-75) radbryts i stället för att
+           sticka ut ur kortet, så att den går att se och ta bort. */
+        .chip-tagg { max-width: 100%; }
+        .chip-tagg span { min-width: 0; overflow-wrap: anywhere; }
         .chip-tagg input[type="checkbox"] {
             position: absolute;
             width: 1px; height: 1px;
@@ -252,15 +256,18 @@
             </label>
             <div class="faltrad">
                 <label class="falt"><span>Region</span>
-                    <input type="text" name="region" th:value="${wine.region}"
+                    <input type="text" name="region" th:value="${wine.region}" th:attr="aria-invalid=${fieldErrors?.containsKey('region')}"
                            th:classappend="${interpretedFields != null and interpretedFields.contains('region')} ? 'tolkat-falt'">
+                    <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('region')})}"></span>
                 </label>
                 <label class="falt"><span>Underregion</span>
-                    <input type="text" name="subregion" th:value="${wine.subregion}">
+                    <input type="text" name="subregion" th:value="${wine.subregion}" th:attr="aria-invalid=${fieldErrors?.containsKey('subregion')}">
+                    <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('subregion')})}"></span>
                 </label>
             </div>
             <label class="falt"><span>Druvor</span>
-                <input type="text" name="grapes" th:value="${wine.grapes}">
+                <input type="text" name="grapes" th:value="${wine.grapes}" th:attr="aria-invalid=${fieldErrors?.containsKey('grapes')}">
+                <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('grapes')})}"></span>
             </label>
             <div class="faltrad">
                 <label class="falt"><span>Årgång</span>
@@ -294,7 +301,8 @@
             <div class="falt"><span>Taggar</span>
                 <div class="tagg-inmatning">
                     <div class="tagg-input-yta">
-                        <input type="text" id="tagg-input" autocomplete="off" placeholder="Skriv en tagg och lägg till">
+                        <input type="text" id="tagg-input" autocomplete="off" placeholder="Skriv en tagg och lägg till"
+                               th:attr="aria-invalid=${fieldErrors?.containsKey('tags')}">
                         <!-- Flyttas till <body> av skriptet nedan så fort
                              sidan laddat - se den utförliga motiveringen
                              vid .tagg-forslagslista i <style> ovan (ett
@@ -324,13 +332,14 @@
                      tar bort hela chippen ur DOM:en (se skriptet nedan) -
                      ett omarkerat fält postas aldrig av webbläsaren, så
                      borttagning kräver ingen extra hantering server-sidan. -->
-                <div class="chips" id="tagg-chips">
+                <div class="chips" id="tagg-chips" th:data-max="${maxTags}">
                     <label class="chip chip-tagg" th:each="t : ${wine.tags}">
                         <input type="checkbox" name="tags" th:value="${t}" checked
                                th:attr="aria-label=|Ta bort taggen ${t}|">
                         <span th:text="|${t} ×|"></span>
                     </label>
                 </div>
+                <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('tags')})}"></span>
             </div>
         </div>
 
@@ -347,14 +356,16 @@
                 </label>
             </div>
             <label class="falt"><span>Varför köpt</span>
-                <textarea name="purchaseReason" th:text="${wine.purchaseReason}"></textarea>
+                <textarea name="purchaseReason" th:text="${wine.purchaseReason}" th:attr="aria-invalid=${fieldErrors?.containsKey('purchaseReason')}"></textarea>
+                <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('purchaseReason')})}"></span>
             </label>
         </div>
 
         <p class="sektionsrubrik">Eget intryck</p>
         <div class="kort">
             <label class="falt"><span>Tasting notes</span>
-                <textarea name="tastingNotes" th:text="${wine.tastingNotes}"></textarea>
+                <textarea name="tastingNotes" th:text="${wine.tastingNotes}" th:attr="aria-invalid=${fieldErrors?.containsKey('tastingNotes')}"></textarea>
+                <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('tastingNotes')})}"></span>
             </label>
             <!-- WINE-50: "Eget betyg" är ren fritext i grunden (till skillnad
                  från "Munskänkarnas betyg" nedan, oförändrat en sluten
@@ -368,7 +379,8 @@
                  Rating-konstantens korta namn (r.name()) - annars hade
                  konstantnamnet (t.ex. "R16") sparats rakt av. -->
             <label class="falt" th:if="${!ownRatingFromScale}"><span>Eget betyg</span>
-                <input type="text" name="ownRating" th:value="${wine.ownRating}">
+                <input type="text" name="ownRating" th:value="${wine.ownRating}" th:attr="aria-invalid=${fieldErrors?.containsKey('ownRating')}">
+                <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('ownRating')})}"></span>
             </label>
             <!-- Granskningsfynd (kodgranskning av PR #32): ett redan sparat
                  ownRating som INTE matchar någon av de 29 etiketterna (satt
@@ -382,12 +394,13 @@
                  "Inget betyg" eller en riktig etikett för att ändra/nolla
                  det, precis som innan. -->
             <label class="falt" th:if="${ownRatingFromScale}"><span>Eget betyg</span>
-                <select name="ownRating">
+                <select name="ownRating" th:attr="aria-invalid=${fieldErrors?.containsKey('ownRating')}">
                     <option value="">Inget betyg</option>
                     <option th:each="r : ${ratings}" th:value="${r.label()}" th:text="${r.label()}"
                             th:selected="${wine.ownRating == r.label()}"></option>
                     <option th:if="${ownRatingUnmatched}" th:value="${wine.ownRating}" selected="selected" th:text="${wine.ownRating}"></option>
                 </select>
+                <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('ownRating')})}"></span>
             </label>
         </div>
 
@@ -404,10 +417,12 @@
                 </label>
             </div>
             <label class="falt"><span>Systembolagets beskrivning</span>
-                <textarea name="systembolagetDescription" th:text="${wine.systembolagetDescription}"></textarea>
+                <textarea name="systembolagetDescription" th:text="${wine.systembolagetDescription}" th:attr="aria-invalid=${fieldErrors?.containsKey('systembolagetDescription')}"></textarea>
+                <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('systembolagetDescription')})}"></span>
             </label>
             <label class="falt"><span>Munskänkarnas bedömning</span>
-                <textarea name="munskankarnaReview" th:text="${wine.munskankarnaReview}"></textarea>
+                <textarea name="munskankarnaReview" th:text="${wine.munskankarnaReview}" th:attr="aria-invalid=${fieldErrors?.containsKey('munskankarnaReview')}"></textarea>
+                <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('munskankarnaReview')})}"></span>
             </label>
             <label class="falt"><span>Munskänkarnas betyg</span>
                 <select name="munskankarnaRating">
@@ -420,7 +435,8 @@
                 <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('munskankarnaRating')})}"></span>
             </label>
             <label class="falt"><span>Annan referens</span>
-                <textarea name="otherReference" th:text="${wine.otherReference}"></textarea>
+                <textarea name="otherReference" th:text="${wine.otherReference}" th:attr="aria-invalid=${fieldErrors?.containsKey('otherReference')}"></textarea>
+                <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('otherReference')})}"></span>
             </label>
         </div>
 
@@ -743,10 +759,32 @@
                 kryssruta.addEventListener('change', function () {
                     if (!kryssruta.checked) {
                         kryssruta.closest('.chip-tagg').remove();
+                        döljGränsbesked();
                     }
                 });
             }
             chipContainer.querySelectorAll('.chip-tagg input[type="checkbox"]').forEach(bindTaBort);
+
+            // WINE-75: taket stoppas redan här, eftersom servern begränsar antalet delar i
+            // formulärinskicket och annars kan avvisa det innan appen hinner förklara varför.
+            var maxTaggar = Number(chipContainer.dataset.max);
+            function visaGränsbesked() {
+                if (document.getElementById('tagg-grans')) {
+                    return;
+                }
+                var besked = document.createElement('span');
+                besked.id = 'tagg-grans';
+                besked.className = 'faltfel';
+                besked.setAttribute('role', 'alert');
+                besked.textContent = 'Ett vin kan ha högst ' + maxTaggar + ' taggar.';
+                chipContainer.before(besked);
+            }
+            function döljGränsbesked() {
+                var besked = document.getElementById('tagg-grans');
+                if (besked) {
+                    besked.remove();
+                }
+            }
 
             function döljFörslag() {
                 lista.hidden = true;
@@ -764,6 +802,14 @@
                 if (!värde || redanTillagdaTaggar().indexOf(värde.toLowerCase()) !== -1) {
                     input.value = '';
                     döljFörslag();
+                    return;
+                }
+                if (redanTillagdaTaggar().length >= maxTaggar) {
+                    // Det skrivna (eller det valda förslaget) står kvar, så att det går att lägga till
+                    // när en annan tagg tagits bort.
+                    input.value = värde;
+                    döljFörslag();
+                    visaGränsbesked();
                     return;
                 }
                 var chip = document.createElement('label');

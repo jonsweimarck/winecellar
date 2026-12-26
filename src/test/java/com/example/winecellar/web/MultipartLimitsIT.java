@@ -30,7 +30,11 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
@@ -122,6 +126,94 @@ class MultipartLimitsIT extends SharedPostgres {
 
         assertThat(winesOf("mangataggar")).singleElement()
                 .satisfies(wine -> assertThat(wine.tags()).hasSize(60));
+    }
+
+    /**
+     * WINE-75: alla fritextfält och taggarna precis på gränsen samtidigt, med tecken som tar tre byte
+     * och ord som är så olika som möjligt (störst sökindex). Ska gå att spara, söka på, exportera och
+     * importera.
+     */
+    @Test
+    void skaSparaSökaExporteraOchImporteraVärdenPåGränsen(@TempDir Path tempDir) throws IOException {
+        Map<String, String> texts = new LinkedHashMap<>();
+        List<String> fields = List.of("region", "subregion", "grapes", "purchaseReason", "tastingNotes", "ownRating",
+                "systembolagetDescription", "munskankarnaReview", "otherReference");
+        for (int field = 0; field < fields.size(); field++) {
+            texts.put(fields.get(field), distinctWords(field, "barolo\r\n", 32_768));
+        }
+        // Högsta antalet taggar, var och en på 255 tecken. I exportens cellform blir de precis 32 767
+        // UTF-16-enheter: emoji (två enheter) tar 7 069 av platserna.
+        List<String> tags = IntStream.range(0, 100).mapToObj(i -> {
+            int emoji = Math.max(0, Math.min(252, 7_069 - i * 252));
+            return "%03d".formatted(i) + "🍷".repeat(emoji) + "漢".repeat(252 - emoji);
+        }).toList();
+        assertThat(String.join(", ", tags)).hasSize(32_767);
+
+        Path export = tempDir.resolve("export.xlsx");
+        try (BrowserContext context = loggedIn("pagransen")) {
+            Page page = context.newPage();
+            page.navigate(url("/wines/nytt"));
+            FormData form = FormData.create()
+                    .set("_csrf", page.locator("input[name=_csrf]").first().getAttribute("value"))
+                    .set("name", "På gränsen")
+                    .set("quantity", "1");
+            texts.forEach(form::set);
+            // Övriga fält i formuläret, så att antalet delar motsvarar ett helt ifyllt vin.
+            Map.of("wineType", "RED", "producer", "ö".repeat(255), "country", "ö".repeat(255),
+                    "location", "ö".repeat(255), "systembolagetProductNumber", "ö".repeat(255),
+                    "vintage", "2020", "purchaseDate", "2024-03-15", "price", "250", "vivinoRating", "4.2",
+                    "munskankarnaRating", "R16").forEach(form::set);
+            form.set("bild", new FilePayload("etikett.png", "image/png", PNG));
+            tags.forEach(tag -> form.append("tags", tag));
+
+            APIResponse saved = context.request().post(url("/wines"),
+                    RequestOptions.create().setMaxRedirects(0).setMultipart(form));
+            assertThat(saved.status()).isEqualTo(302);
+
+            page.navigate(url("/?search=barolo"));
+            assertThat(page.locator("#vinlista").textContent()).contains("På gränsen");
+
+            APIResponse response = context.request().get(url("/export/xlsx"));
+            assertThat(response.status()).isEqualTo(200);
+            Files.write(export, response.body());
+        }
+
+        try (BrowserContext context = loggedIn("pagransenimport")) {
+            Page page = context.newPage();
+            page.navigate(url("/import"));
+            page.locator("#fil-input").setInputFiles(export);
+            page.locator("#import-submit").click();
+            page.waitForURL("**/import");
+            page.locator("button:has-text(\"Importera\")").click();
+            page.locator("text=Importerade som nya viner: 1").waitFor();
+        }
+
+        Wine original = winesOf("pagransen").getFirst();
+        Wine imported = winesOf("pagransenimport").getFirst();
+        // Radslutet sparas som ett tecken, så varje text är precis 32 767.
+        assertThat(original.tastingNotes()).isEqualTo(texts.get("tastingNotes").replace("\r\n", "\n")).hasSize(32_767);
+        assertThat(original.tags()).containsExactlyElementsOf(tags);
+        assertThat(imported.tags()).containsExactlyElementsOf(tags);
+        assertThat(freeTexts(imported)).isEqualTo(freeTexts(original));
+    }
+
+    private static List<String> freeTexts(Wine wine) {
+        return Stream.of(wine.region(), wine.subregion(), wine.grapes(), wine.purchaseReason(), wine.tastingNotes(),
+                        wine.ownRating(), wine.systembolagetDescription(), wine.munskankarnaReview(), wine.otherReference())
+                .toList();
+    }
+
+    /** Bindestrecksord av kinesiska tecken, alla olika: det som ger störst sökindex per tecken. */
+    private static String distinctWords(int field, String start, int length) {
+        StringBuilder text = new StringBuilder(start);
+        for (int i = field * 100_000; text.length() < length; i += 2) {
+            text.append(word(i)).append('-').append(word(i + 1)).append(' ');
+        }
+        return text.substring(0, length - 1) + "x";
+    }
+
+    private static String word(int n) {
+        return String.valueOf(new char[] {(char) (0x4E00 + n / 2_000), (char) (0x4E00 + n % 2_000)});
     }
 
     /** Ett filnamn som ger en delrubrik över Tomcats standardgräns på 512 byte. */

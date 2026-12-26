@@ -24,7 +24,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.beans.PropertyEditorSupport;
 import java.io.IOException;
 import java.io.Serializable;
 import java.math.BigDecimal;
@@ -68,6 +71,23 @@ public class WineController {
     @ModelAttribute("maxVivino")
     BigDecimal maxVivino() {
         return WineLimits.MAX_VIVINO;
+    }
+
+    /** Vinformulärets tak för antalet taggar, samma som servern och importen. */
+    @ModelAttribute("maxTags")
+    int maxTags() {
+        return WineLimits.MAX_TAGS;
+    }
+
+    /** WINE-75: NUL tas bort ur inskickade textvärden. Taggarna binds förbi editorn, se normalizeTags. */
+    @InitBinder
+    void removeNul(WebDataBinder binder) {
+        binder.registerCustomEditor(String.class, new PropertyEditorSupport() {
+            @Override
+            public void setAsText(String text) {
+                setValue(WineLimits.withoutNul(text));
+            }
+        });
     }
 
     /**
@@ -810,21 +830,24 @@ public class WineController {
                 .name(trimName(name)).wineType(errors.wineType(wineType))
                 .producer(errors.text("producer", producer, "Producenten"))
                 .country(errors.text("country", country, "Landet"))
-                .region(blankToNull(region)).subregion(blankToNull(subregion)).grapes(blankToNull(grapes))
+                .region(errors.freeText("region", region))
+                .subregion(errors.freeText("subregion", subregion))
+                .grapes(errors.freeText("grapes", grapes))
                 .vintage(errors.vintage(vintage)).purchaseDate(errors.purchaseDate(purchaseDate))
                 .price(errors.price(price))
                 .quantity(parsedQuantity == null ? 1 : parsedQuantity)
-                .purchaseReason(blankToNull(purchaseReason)).tastingNotes(blankToNull(tastingNotes))
-                .ownRating(blankToNull(ownRating))
+                .purchaseReason(errors.freeText("purchaseReason", purchaseReason))
+                .tastingNotes(errors.freeText("tastingNotes", tastingNotes))
+                .ownRating(errors.freeText("ownRating", ownRating))
                 .systembolagetProductNumber(errors.text(
                         "systembolagetProductNumber", systembolagetProductNumber, "Produktnumret"))
-                .systembolagetDescription(blankToNull(systembolagetDescription))
-                .munskankarnaReview(blankToNull(munskankarnaReview))
+                .systembolagetDescription(errors.freeText("systembolagetDescription", systembolagetDescription))
+                .munskankarnaReview(errors.freeText("munskankarnaReview", munskankarnaReview))
                 .munskankarnaRating(errors.rating(munskankarnaRating))
                 .vivinoRating(errors.vivinoRating(vivinoRating))
-                .otherReference(blankToNull(otherReference))
+                .otherReference(errors.freeText("otherReference", otherReference))
                 .location(errors.text("location", location, "Platsen"))
-                .tags(normalizeTags(tags));
+                .tags(errors.tags(normalizeTags(tags)));
     }
 
     private static String blankToNull(String value) {
@@ -859,6 +882,7 @@ public class WineController {
         }
         Set<String> normalized = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         tags.stream()
+                .map(WineLimits::withoutNul)
                 .map(String::trim)
                 .filter(t -> !t.isBlank())
                 .forEach(normalized::add);
