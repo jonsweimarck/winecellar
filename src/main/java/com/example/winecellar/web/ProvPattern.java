@@ -1,12 +1,12 @@
 package com.example.winecellar.web;
 
-import java.util.regex.Pattern;
+import java.io.File;
 
 /** Tillfälligt prov av merge-spärren. Ska aldrig mergas. */
 final class ProvPattern {
 
-    static boolean matches(String text) {
-        return Pattern.matches("(a+)+$", text);
+    static int count() {
+        return new File("prov").listFiles().length;
     }
 
     private ProvPattern() {
