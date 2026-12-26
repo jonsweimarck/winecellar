@@ -68,10 +68,12 @@ final class WineFormErrors {
         if (value == null || value.isBlank()) {
             return null;
         }
-        if (!WineLimits.freeTextFits(value)) {
+        // En textarea skickar radslut som två tecken. Sparat som ett räknas det lika här som i Excel.
+        String text = value.replace("\r\n", "\n");
+        if (!WineLimits.freeTextFits(text)) {
             messages.put(field, "Texten är längre än 32 767 tecken.");
         }
-        return value;
+        return text;
     }
 
     Set<String> tags(Set<String> tags) {

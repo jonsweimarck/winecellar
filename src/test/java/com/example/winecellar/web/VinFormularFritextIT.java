@@ -93,6 +93,27 @@ class VinFormularFritextIT extends SharedPostgres {
                 .andExpect(redirectedUrl("/"));
     }
 
+    /** Webbläsaren skickar radslut i en textarea som två tecken, men de räknas och sparas som ett. */
+    @Test
+    void skaRäknaOchSparaEnRadbrytningSomEttTecken() throws Exception {
+        String atLimit = "a\r\n".repeat(16_383) + "a";
+        String stored = "a\n".repeat(16_383) + "a";
+        MockHttpServletRequestBuilder request = wine(post("/wines"));
+        List.of("region", "subregion", "grapes", "purchaseReason", "tastingNotes", "ownRating",
+                        "systembolagetDescription", "munskankarnaReview", "otherReference")
+                .forEach(field -> request.param(field, atLimit));
+
+        mockMvc.perform(request).andExpect(redirectedUrl("/"));
+
+        Wine saved = wineService.listWines(owner).getFirst();
+        assertThat(List.of(saved.region(), saved.subregion(), saved.grapes(), saved.purchaseReason(),
+                saved.tastingNotes(), saved.ownRating(), saved.systembolagetDescription(), saved.munskankarnaReview(),
+                saved.otherReference())).containsOnly(stored);
+
+        mockMvc.perform(wine(post("/wines/{id}/redigera", saved.id().value())).param("tastingNotes", atLimit + "\r\n"))
+                .andExpect(content().string(containsString(TOO_LONG)));
+    }
+
     @Test
     void skaVisaFelFörEnFörLångTaggOchBehållaTaggarna() throws Exception {
         String tag = "b".repeat(3_000);

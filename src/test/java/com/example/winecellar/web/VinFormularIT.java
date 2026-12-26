@@ -1036,11 +1036,23 @@ class VinFormularIT extends SharedPostgres {
     void skaInteGåAttLäggaTillFlerÄnHundraTaggarISmalVy() {
         try (BrowserContext context = nyInloggadKontext(true)) {
             Page sida = öppnaFormuläret(context);
+            // Ett sparat vin ger ett förslag att klicka på.
+            sida.locator("input[name=name]").fill("Vin med förslag");
+            sida.locator("#tagg-input").fill("Förslagstagg");
+            sida.locator("#tagg-input").press("Enter");
+            sida.locator("button[type=submit]").last().click();
+            sida.waitForURL(url("/"));
+            sida.navigate(url("/wines/nytt"));
             for (int i = 1; i <= 100; i++) {
                 sida.locator("#tagg-input").fill("t" + i);
                 sida.locator("#tagg-input").press("Enter");
             }
             assertThat(sida.locator("#tagg-grans").count()).isZero();
+
+            sida.locator("#tagg-input").fill("Försl");
+            sida.locator("#tagg-forslagslista li").click();
+            assertThat(sida.locator("#tagg-input").inputValue()).isEqualTo("Förslagstagg");
+            assertThat(sida.locator(".chip-tagg").count()).isEqualTo(100);
 
             sida.locator("#tagg-input").fill("en för mycket");
             sida.locator("#tagg-lagg-till").click();

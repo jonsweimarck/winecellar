@@ -805,7 +805,9 @@
                     return;
                 }
                 if (redanTillagdaTaggar().length >= maxTaggar) {
-                    // Det skrivna står kvar, så att det går att lägga till när en annan tagg tagits bort.
+                    // Det skrivna (eller det valda förslaget) står kvar, så att det går att lägga till
+                    // när en annan tagg tagits bort.
+                    input.value = värde;
                     döljFörslag();
                     visaGränsbesked();
                     return;

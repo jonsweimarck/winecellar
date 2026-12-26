@@ -139,7 +139,7 @@ class MultipartLimitsIT extends SharedPostgres {
         List<String> fields = List.of("region", "subregion", "grapes", "purchaseReason", "tastingNotes", "ownRating",
                 "systembolagetDescription", "munskankarnaReview", "otherReference");
         for (int field = 0; field < fields.size(); field++) {
-            texts.put(fields.get(field), distinctWords(field, "barolo\r\n", 32_767));
+            texts.put(fields.get(field), distinctWords(field, "barolo\r\n", 32_768));
         }
         // Högsta antalet taggar, var och en på 255 tecken. I exportens cellform blir de precis 32 767
         // UTF-16-enheter: emoji (två enheter) tar 7 069 av platserna.
@@ -190,7 +190,8 @@ class MultipartLimitsIT extends SharedPostgres {
 
         Wine original = winesOf("pagransen").getFirst();
         Wine imported = winesOf("pagransenimport").getFirst();
-        assertThat(original.tastingNotes()).isEqualTo(texts.get("tastingNotes"));
+        // Radslutet sparas som ett tecken, så varje text är precis 32 767.
+        assertThat(original.tastingNotes()).isEqualTo(texts.get("tastingNotes").replace("\r\n", "\n")).hasSize(32_767);
         assertThat(original.tags()).containsExactlyElementsOf(tags);
         assertThat(imported.tags()).containsExactlyElementsOf(tags);
         assertThat(freeTexts(imported)).isEqualTo(freeTexts(original));
@@ -199,8 +200,6 @@ class MultipartLimitsIT extends SharedPostgres {
     private static List<String> freeTexts(Wine wine) {
         return Stream.of(wine.region(), wine.subregion(), wine.grapes(), wine.purchaseReason(), wine.tastingNotes(),
                         wine.ownRating(), wine.systembolagetDescription(), wine.munskankarnaReview(), wine.otherReference())
-                // Radslut kan bli ett enda tecken i kalkylfilen.
-                .map(text -> text.replace("\r\n", "\n"))
                 .toList();
     }
 
