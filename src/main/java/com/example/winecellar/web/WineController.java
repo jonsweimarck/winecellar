@@ -36,8 +36,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 import java.io.Serializable;
-import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -565,12 +563,16 @@ public class WineController {
             Model model, Authentication authentication, RedirectAttributes redirectAttributes
     ) throws IOException {
         UserId owner = currentOwner(authentication);
-        Wine.Builder builder = applyFormFields(Wine.builder(),
+        WineFormErrors errors = new WineFormErrors();
+        Wine.Builder builder = applyFormFields(Wine.builder(), errors,
                 name, wineType, producer, country, region, subregion, grapes, vintage,
                 purchaseDate, price, quantity, purchaseReason, tastingNotes, ownRating,
                 systembolagetProductNumber, systembolagetDescription, munskankarnaReview,
                 munskankarnaRating, vivinoRating, otherReference, location, tags
         );
+        if (!errors.isEmpty()) {
+            return renderInvalidForm(model, builder.owner(owner).build(), null, errors, image, owner, authentication);
+        }
         Wine candidate = withImageIfProvided(builder, image).owner(owner).build();
 
         if (!"true".equals(confirmAdd)) {
@@ -606,6 +608,27 @@ public class WineController {
         model.addAttribute("duplicateExisting", existing);
         model.addAttribute("duplicateIsFull", fullDuplicate);
         model.addAttribute("tagSuggestions", tagSuggestions);
+        return "vin-formular";
+    }
+
+    /**
+     * Renderar om formuläret när något värde inte går att spara (WINE-74): inget sparas, allt
+     * ifyllt ligger kvar. `draft` får aldrig den nyss valda bilden - webbläsaren kan inte fylla i
+     * filfältet igen, så den måste väljas om. `savedName` är det sparade vinets namn (null vid
+     * tillägg), för rubrik och raderingsdialog i stället för det ännu osparade namnet.
+     */
+    private String renderInvalidForm(
+            Model model, Wine draft, String savedName, WineFormErrors errors, MultipartFile image,
+            UserId owner, Authentication authentication) {
+        model.addAttribute("wine", draft);
+        model.addAttribute("savedName", savedName);
+        model.addAttribute("fieldErrors", errors.messages());
+        model.addAttribute("rawValues", errors.rawValues());
+        model.addAttribute("imageMustBeReselected", image != null && !image.isEmpty());
+        model.addAttribute("ratings", Rating.values());
+        model.addAttribute("ownRatingFromScale", currentOwnRatingFromScale(authentication));
+        model.addAttribute("ownRatingUnmatched", isOwnRatingUnmatched(draft));
+        model.addAttribute("tagSuggestions", wineService.distinctTags(owner));
         return "vin-formular";
     }
 
@@ -694,16 +717,21 @@ public class WineController {
             @RequestParam(required = false) String location,
             @RequestParam(required = false) Set<String> tags,
             @RequestParam(value = "bild", required = false) MultipartFile image,
-            Authentication authentication, RedirectAttributes redirectAttributes
+            Model model, Authentication authentication, RedirectAttributes redirectAttributes
     ) throws IOException {
-        Wine existing = wineService.findById(new WineId(id), currentOwner(authentication))
+        UserId owner = currentOwner(authentication);
+        Wine existing = wineService.findById(new WineId(id), owner)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        Wine.Builder wine = applyFormFields(existing.toBuilder(),
+        WineFormErrors errors = new WineFormErrors();
+        Wine.Builder wine = applyFormFields(existing.toBuilder(), errors,
                 name, wineType, producer, country, region, subregion, grapes, vintage,
                 purchaseDate, price, quantity, purchaseReason, tastingNotes, ownRating,
                 systembolagetProductNumber, systembolagetDescription, munskankarnaReview,
                 munskankarnaRating, vivinoRating, otherReference, location, tags
         );
+        if (!errors.isEmpty()) {
+            return renderInvalidForm(model, wine.build(), existing.name(), errors, image, owner, authentication);
+        }
         wineService.save(withImageIfProvided(wine, image).build());
         redirectAttributes.addFlashAttribute("feedback", "Ändringar sparade");
         return "redirect:/";
@@ -736,10 +764,11 @@ public class WineController {
      * obligatoriska fältet (se CLAUDE.md), och sedan ADR 0016 är
      * quantity ett andra obligatoriskt fält - löst med ett förifyllt
      * standardvärde i formuläret (se emptyDraft()) snarare än en
-     * valideringsspärr, så parseQuantity faller tillbaka på 1 om fältet
-     * ändå kommer in tomt. Övriga fält tolkas alla till null om blanka,
-     * inklusive wineType/vintage/producer/country/location som tidigare
-     * krävdes ifyllda.
+     * valideringsspärr, så antalet blir 1 om fältet ändå kommer in tomt.
+     * Övriga fält tolkas alla till null om blanka, inklusive
+     * wineType/vintage/producer/country/location som tidigare krävdes
+     * ifyllda. Värden som inte kan sparas samlas i `errors` (WINE-74, se
+     * {@link WineFormErrors}) - anroparen får då inte spara det byggda vinet.
      *
      * `ownRating` (WINE-50) sparas rakt av som text, oavsett om formuläret
      * visade en dropdown eller ett fritextfält (se
@@ -756,7 +785,7 @@ public class WineController {
      * själv (se Wine.java).
      */
     private static Wine.Builder applyFormFields(
-            Wine.Builder builder,
+            Wine.Builder builder, WineFormErrors errors,
             String name, String wineType, String producer, String country,
             String region, String subregion, String grapes,
             String vintage, String purchaseDate, String price, String quantity,
@@ -765,21 +794,26 @@ public class WineController {
             String munskankarnaReview, String munskankarnaRating, String vivinoRating,
             String otherReference, String location, Set<String> tags
     ) {
+        errors.text("name", trimName(name), "Namnet");
+        Integer parsedQuantity = errors.quantity(quantity);
         return builder
-                .name(trimName(name)).wineType(parseWineType(wineType))
-                .producer(blankToNull(producer)).country(blankToNull(country))
+                .name(trimName(name)).wineType(errors.wineType(wineType))
+                .producer(errors.text("producer", producer, "Producenten"))
+                .country(errors.text("country", country, "Landet"))
                 .region(blankToNull(region)).subregion(blankToNull(subregion)).grapes(blankToNull(grapes))
-                .vintage(parseInteger(vintage)).purchaseDate(parseDate(purchaseDate)).price(parseDecimal(price))
-                .quantity(parseQuantity(quantity))
+                .vintage(errors.vintage(vintage)).purchaseDate(errors.purchaseDate(purchaseDate))
+                .price(errors.price(price))
+                .quantity(parsedQuantity == null ? 1 : parsedQuantity)
                 .purchaseReason(blankToNull(purchaseReason)).tastingNotes(blankToNull(tastingNotes))
                 .ownRating(blankToNull(ownRating))
-                .systembolagetProductNumber(blankToNull(systembolagetProductNumber))
+                .systembolagetProductNumber(errors.text(
+                        "systembolagetProductNumber", systembolagetProductNumber, "Produktnumret"))
                 .systembolagetDescription(blankToNull(systembolagetDescription))
                 .munskankarnaReview(blankToNull(munskankarnaReview))
-                .munskankarnaRating(parseRating(munskankarnaRating))
-                .vivinoRating(parseDecimal(vivinoRating))
+                .munskankarnaRating(errors.rating(munskankarnaRating))
+                .vivinoRating(errors.vivinoRating(vivinoRating))
                 .otherReference(blankToNull(otherReference))
-                .location(blankToNull(location))
+                .location(errors.text("location", location, "Platsen"))
                 .tags(normalizeTags(tags));
     }
 
@@ -821,10 +855,6 @@ public class WineController {
         return normalized;
     }
 
-    private static WineType parseWineType(String value) {
-        return blankToNull(value) == null ? null : WineType.valueOf(value);
-    }
-
     private static Integer parseInteger(String value) {
         return blankToNull(value) == null ? null : Integer.valueOf(value.trim());
     }
@@ -836,8 +866,7 @@ public class WineController {
      * explicit queryparameter", inte krascha med 500. Faller därför tillbaka
      * på {@code null} (vilket i sin tur gör att den sparade defaulten
      * används, se {@link #populateWineListModel}) istället för att låta
-     * {@link NumberFormatException} spridas vidare som {@link #parseInteger}
-     * gör för formulärfält.
+     * {@link NumberFormatException} spridas vidare.
      */
     private static Integer parseIntegerOrNull(String value) {
         try {
@@ -845,28 +874,5 @@ public class WineController {
         } catch (NumberFormatException e) {
             return null;
         }
-    }
-
-    /**
-     * Antal är obligatoriskt (ADR 0016), men löst i formuläret med ett
-     * förifyllt standardvärde (se emptyDraft()) istället för en
-     * valideringsspärr - en tom inskickning faller därför tillbaka på 1
-     * här också, istället för att krascha eller kräva null-hantering
-     * ända ner i domänen.
-     */
-    private static int parseQuantity(String value) {
-        return blankToNull(value) == null ? 1 : Integer.parseInt(value.trim());
-    }
-
-    private static Rating parseRating(String value) {
-        return blankToNull(value) == null ? null : Rating.valueOf(value);
-    }
-
-    private static LocalDate parseDate(String value) {
-        return blankToNull(value) == null ? null : LocalDate.parse(value);
-    }
-
-    private static BigDecimal parseDecimal(String value) {
-        return blankToNull(value) == null ? null : new BigDecimal(value);
     }
 }

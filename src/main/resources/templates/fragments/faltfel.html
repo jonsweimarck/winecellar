@@ -1,0 +1,6 @@
+<!DOCTYPE html>
+<html lang="sv" xmlns:th="http://www.thymeleaf.org">
+<body>
+    <span th:fragment="faltfel(meddelande)" th:if="${meddelande != null}" class="faltfel" th:text="${meddelande}"></span>
+</body>
+</html>

@@ -36,6 +36,9 @@ Alla fält är redigerbara via en egen sida (`vin-formular.html`), delad
 mellan tillägg (`GET/POST /wines/nytt`) och redigering (`GET/POST
 /wines/{id}/redigera`) - samma mall, formuläret postar `multipart/
 form-data` med en valfri bildfil. Startsidan (`/`) visar bara listan.
+Går ett värde inte att spara (för lång text, för stort tal, inget tal eller ogiltigt datum) visas
+formuläret igen med ett fel per fält och allt ifyllt kvar, utom en vald bildfil som får väljas om.
+Inget sparas.
 
 Vid tillägg går det att fotografera en etikett i stället för att skriva
 in fälten för hand - `POST /wines/tolka-etikett` skickar bilden till
@@ -479,8 +482,10 @@ Namn och antal flaskor är obligatoriska vid import (samma regel som
 webb-UI:t, se [ADR 0016](docs/adr/0016-quantity-also-mandatory.md)) - en
 rad som saknar något av de två fälten eller på annat sätt inte kan
 tolkas hoppas över, utan att stoppa resten av importen.
-Detsamma gäller en rad vars värde inte ryms i databasen: text över 255 tecken i namn, producent,
-land, plats eller Systembolagets produktnummer, pris från 100 000 000 eller Vivino-betyg från 10.
+Detsamma gäller en rad vars värde inte går att spara: text över 255 tecken i namn, producent,
+land, plats eller Systembolagets produktnummer, pris från 100 000 000, Vivino-betyg från 10,
+fler än 100 000 flaskor eller årgång över 9999. Samma gränser gäller vinformuläret
+(`application/WineLimits`).
 En bild vars filnamn är längre än 255 byte hoppas över.
 
 **Taggar (kolumn L)** är en kommaseparerad lista - flera taggar

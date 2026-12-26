@@ -37,8 +37,9 @@ class ImportValueLimitsIT extends SharedPostgres {
             for (int col : new int[] {1, 5, 6, 15, 21}) {
                 row.createCell(col).setCellValue("ö".repeat(255));
             }
+            row.createCell(7).setCellValue(9999);
             row.createCell(9).setCellValue(99_999_999.99);
-            row.createCell(10).setCellValue(1);
+            row.createCell(10).setCellValue(100_000);
             row.createCell(19).setCellValue(9.9);
             Wine wine = new WineRowParser().parse(row);
 

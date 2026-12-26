@@ -330,6 +330,45 @@ class WineRowParserTest {
                 .hasMessage("Rad 2: Vivino-betyget är för stort (högst 9,9)");
     }
 
+    /** WINE-74: tidigare klämdes jättestora tal tyst till int max. */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "10;100001;antalet flaskor är för stort (högst 100 000)",
+            "10;1e20;antalet flaskor är för stort (högst 100 000)",
+            "10;-1e20;antalet flaskor är för stort (högst 100 000)",
+            "7;10000;årgången är för stor (högst 9999)",
+            "7;1e20;årgången är för stor (högst 9999)"
+    })
+    void skaAvvisaForStortHeltal(int col, double value, String message) {
+        Row row = minimalRow();
+        row.getCell(col, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK).setCellValue(value);
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Rad 2: " + message);
+    }
+
+    @Test
+    void skaAvvisaForStortHeltalSkrivetSomText() {
+        Row row = minimalRow();
+        writeCell(row, 7, "10000");
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .hasMessage("Rad 2: årgången är för stor (högst 9999)");
+    }
+
+    @Test
+    void skaTillåtaHeltalPåSjälvaGränsen() {
+        Row row = minimalRow();
+        writeCell(row, 7, 9999);
+        row.getCell(10).setCellValue(100_000);
+
+        Wine wine = parser.parse(row);
+
+        assertThat(wine.vintage()).isEqualTo(9999);
+        assertThat(wine.quantity()).isEqualTo(100_000);
+    }
+
     private Row minimalRow() {
         Row row = rowWith(sheet -> {
         });
