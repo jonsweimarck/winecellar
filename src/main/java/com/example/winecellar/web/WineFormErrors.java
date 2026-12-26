@@ -75,6 +75,10 @@ final class WineFormErrors {
     }
 
     Set<String> tags(Set<String> tags) {
+        if (!WineLimits.tagCountFits(tags.size())) {
+            messages.put("tags", "Ett vin kan ha högst " + WineLimits.MAX_TAGS + " taggar.");
+            return tags;
+        }
         tags.stream().filter(tag -> !WineLimits.textFits(tag)).findFirst().ifPresentOrElse(
                 tag -> messages.put("tags", "Taggen ”" + beginning(tag) + "…” är längre än "
                         + WineLimits.MAX_TEXT_LENGTH + " tecken."),

@@ -276,6 +276,10 @@ public final class WineRowParser {
     private Set<String> tags(Row row) {
         // Wine slår ihop taggar som bara skiljer i versaler - kontrollera det som faktiskt sparas.
         Set<String> tags = Wine.builder().tags(TagListCsv.parse(text(row, COL_TAGS))).build().tags();
+        if (!WineLimits.tagCountFits(tags.size())) {
+            throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1) + ": fler än "
+                    + WineLimits.MAX_TAGS + " taggar");
+        }
         if (!tags.stream().allMatch(WineLimits::textFits)) {
             throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1) + ": en tagg är längre än "
                     + WineLimits.MAX_TEXT_LENGTH + " tecken");

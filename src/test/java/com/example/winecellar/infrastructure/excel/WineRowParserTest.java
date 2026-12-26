@@ -404,12 +404,35 @@ class WineRowParserTest {
     void skaHoppaÖverEnRadVarsTaggarInteRymsIExportensCellform() {
         Row row = rowWithNameAndQuantity();
         // Utan mellanslag efter kommatecknen ryms de i cellen, men inte så som exporten skriver dem.
-        String tags = java.util.stream.IntStream.range(0, 5_000)
-                .mapToObj(i -> String.format("t%04d", i)).collect(java.util.stream.Collectors.joining(","));
+        String tags = java.util.stream.IntStream.range(0, 100)
+                .mapToObj(i -> String.format("%03d", i) + "🍷".repeat(161) + "a")
+                .collect(java.util.stream.Collectors.joining(","));
         writeCell(row, 11, tags);
 
         assertThatThrownBy(() -> parser.parse(row))
                 .hasMessage("Rad 2: taggarna är tillsammans längre än 32 767 tecken");
+    }
+
+    @Test
+    void skaHoppaÖverEnRadMedFlerÄnHundraTaggar() {
+        Row row = rowWithNameAndQuantity();
+        writeCell(row, 11, numberedTags(101));
+
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage("Rad 2: fler än 100 taggar");
+    }
+
+    @Test
+    void skaGodtaHundraTaggar() {
+        Row row = rowWithNameAndQuantity();
+        // Dubbletten räknas inte, eftersom den inte sparas.
+        writeCell(row, 11, numberedTags(100) + ", T1");
+
+        assertThat(parser.parse(row).tags()).hasSize(100);
+    }
+
+    private static String numberedTags(int count) {
+        return java.util.stream.IntStream.range(0, count)
+                .mapToObj(i -> "t" + i).collect(java.util.stream.Collectors.joining(", "));
     }
 
     @Test

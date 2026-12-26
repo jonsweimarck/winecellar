@@ -332,7 +332,7 @@
                      tar bort hela chippen ur DOM:en (se skriptet nedan) -
                      ett omarkerat fält postas aldrig av webbläsaren, så
                      borttagning kräver ingen extra hantering server-sidan. -->
-                <div class="chips" id="tagg-chips">
+                <div class="chips" id="tagg-chips" th:data-max="${maxTags}">
                     <label class="chip chip-tagg" th:each="t : ${wine.tags}">
                         <input type="checkbox" name="tags" th:value="${t}" checked
                                th:attr="aria-label=|Ta bort taggen ${t}|">
@@ -759,10 +759,32 @@
                 kryssruta.addEventListener('change', function () {
                     if (!kryssruta.checked) {
                         kryssruta.closest('.chip-tagg').remove();
+                        döljGränsbesked();
                     }
                 });
             }
             chipContainer.querySelectorAll('.chip-tagg input[type="checkbox"]').forEach(bindTaBort);
+
+            // WINE-75: taket stoppas redan här, eftersom servern begränsar antalet delar i
+            // formulärinskicket och annars kan avvisa det innan appen hinner förklara varför.
+            var maxTaggar = Number(chipContainer.dataset.max);
+            function visaGränsbesked() {
+                if (document.getElementById('tagg-grans')) {
+                    return;
+                }
+                var besked = document.createElement('span');
+                besked.id = 'tagg-grans';
+                besked.className = 'faltfel';
+                besked.setAttribute('role', 'alert');
+                besked.textContent = 'Ett vin kan ha högst ' + maxTaggar + ' taggar.';
+                chipContainer.before(besked);
+            }
+            function döljGränsbesked() {
+                var besked = document.getElementById('tagg-grans');
+                if (besked) {
+                    besked.remove();
+                }
+            }
 
             function döljFörslag() {
                 lista.hidden = true;
@@ -780,6 +802,12 @@
                 if (!värde || redanTillagdaTaggar().indexOf(värde.toLowerCase()) !== -1) {
                     input.value = '';
                     döljFörslag();
+                    return;
+                }
+                if (redanTillagdaTaggar().length >= maxTaggar) {
+                    // Det skrivna står kvar, så att det går att lägga till när en annan tagg tagits bort.
+                    döljFörslag();
+                    visaGränsbesked();
                     return;
                 }
                 var chip = document.createElement('label');

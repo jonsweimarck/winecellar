@@ -40,7 +40,8 @@ Går ett värde inte att spara (för lång text, för stort tal, inget tal eller
 formuläret igen med ett fel per fält och allt ifyllt kvar, utom en vald bildfil som får väljas om.
 Inget sparas. Fritextfälten (region, underregion, druvor, inköpsanledning, tasting notes, eget betyg,
 Systembolagets beskrivning, Munskänkarnas bedömning, annan referens) rymmer högst 32 767 tecken,
-en tagg högst 255 och alla taggar tillsammans högst 32 767 - det som ryms i en Excel-cell, räknat
+ett vin har högst 100 taggar på högst 255 tecken var, och alla taggar
+tillsammans högst 32 767 - det som ryms i en Excel-cell, räknat
 som Excel räknar (en emoji är två). NUL-tecken tas bort utan besked.
 
 Vid tillägg går det att fotografera en etikett i stället för att skriva
@@ -491,6 +492,8 @@ fler än 100 000 flaskor eller årgång över 9999. Samma gränser gäller vinfo
 (`application/WineLimits`).
 Samma sak för en rad med fritext eller en tagg över gränserna ovan (se Arkitektur); taggarna räknas
 så som exporten skriver dem, med komma och mellanslag mellan varje.
+En fil med extremt enahanda text (samma tecken upprepat tusentals gånger) kan exporteras men
+avvisas vid import av biblioteket Apache POI:s skydd mot zip-bomber.
 En bild vars filnamn är längre än 255 byte hoppas över.
 
 **Taggar (kolumn L)** är en kommaseparerad lista - flera taggar

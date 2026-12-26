@@ -1032,6 +1032,35 @@ class VinFormularIT extends SharedPostgres {
         }
     }
 
+    @Test
+    void skaInteGåAttLäggaTillFlerÄnHundraTaggarISmalVy() {
+        try (BrowserContext context = nyInloggadKontext(true)) {
+            Page sida = öppnaFormuläret(context);
+            for (int i = 1; i <= 100; i++) {
+                sida.locator("#tagg-input").fill("t" + i);
+                sida.locator("#tagg-input").press("Enter");
+            }
+            assertThat(sida.locator("#tagg-grans").count()).isZero();
+
+            sida.locator("#tagg-input").fill("en för mycket");
+            sida.locator("#tagg-lagg-till").click();
+
+            assertThat(sida.locator(".chip-tagg").count()).isEqualTo(100);
+            assertThat(sida.locator("#tagg-input").inputValue()).isEqualTo("en för mycket");
+            assertThat(sida.locator("#tagg-grans").textContent()).isEqualTo("Ett vin kan ha högst 100 taggar.");
+            // Beskedet ska stå vid fältet man skriver i, inte efter alla taggar.
+            assertThat((Boolean) sida.locator("#tagg-grans").evaluate("besked => besked.getBoundingClientRect().top"
+                    + " - document.getElementById('tagg-input').getBoundingClientRect().bottom < 40")).isTrue();
+            sida.locator("#tagg-grans").scrollIntoViewIfNeeded();
+            assertThat(geometriskSynlig(sida, "#tagg-grans")).isTrue();
+
+            sida.locator(".chip-tagg").first().click();
+            assertThat(sida.locator("#tagg-grans").count()).isZero();
+            sida.locator("#tagg-lagg-till").click();
+            assertThat(sida.locator(".chip-tagg").count()).isEqualTo(100);
+        }
+    }
+
     private BrowserContext nyInloggadKontext() {
         return nyInloggadKontext(false);
     }

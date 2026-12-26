@@ -29,7 +29,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -142,10 +141,13 @@ class MultipartLimitsIT extends SharedPostgres {
         for (int field = 0; field < fields.size(); field++) {
             texts.put(fields.get(field), distinctWords(field, "barolo\r\n", 32_767));
         }
-        // Taggarna i exportens cellform: 127 à 255 tecken och en på 128 blir precis 32 767.
-        List<String> tags = new ArrayList<>(IntStream.range(0, 127)
-                .mapToObj(i -> "%03d".formatted(i) + "漢".repeat(252)).toList());
-        tags.add("127" + "漢".repeat(125));
+        // Högsta antalet taggar, var och en på 255 tecken. I exportens cellform blir de precis 32 767
+        // UTF-16-enheter: emoji (två enheter) tar 7 069 av platserna.
+        List<String> tags = IntStream.range(0, 100).mapToObj(i -> {
+            int emoji = Math.max(0, Math.min(252, 7_069 - i * 252));
+            return "%03d".formatted(i) + "🍷".repeat(emoji) + "漢".repeat(252 - emoji);
+        }).toList();
+        assertThat(String.join(", ", tags)).hasSize(32_767);
 
         Path export = tempDir.resolve("export.xlsx");
         try (BrowserContext context = loggedIn("pagransen")) {
@@ -156,6 +158,12 @@ class MultipartLimitsIT extends SharedPostgres {
                     .set("name", "På gränsen")
                     .set("quantity", "1");
             texts.forEach(form::set);
+            // Övriga fält i formuläret, så att antalet delar motsvarar ett helt ifyllt vin.
+            Map.of("wineType", "RED", "producer", "ö".repeat(255), "country", "ö".repeat(255),
+                    "location", "ö".repeat(255), "systembolagetProductNumber", "ö".repeat(255),
+                    "vintage", "2020", "purchaseDate", "2024-03-15", "price", "250", "vivinoRating", "4.2",
+                    "munskankarnaRating", "R16").forEach(form::set);
+            form.set("bild", new FilePayload("etikett.png", "image/png", PNG));
             tags.forEach(tag -> form.append("tags", tag));
 
             APIResponse saved = context.request().post(url("/wines"),

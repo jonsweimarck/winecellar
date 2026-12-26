@@ -108,7 +108,7 @@ class VinFormularFritextIT extends SharedPostgres {
 
     @Test
     void skaVisaFelNärTaggarnaTillsammansInteRymsIEnCell() throws Exception {
-        String[] tags = IntStream.range(0, 128).mapToObj(i -> String.format("%03d", i) + "c".repeat(252))
+        String[] tags = IntStream.range(0, 100).mapToObj(i -> String.format("%03d", i) + "🍷".repeat(200))
                 .toArray(String[]::new);
 
         mockMvc.perform(wine(post("/wines")).param("tags", tags))
@@ -116,6 +116,23 @@ class VinFormularFritextIT extends SharedPostgres {
                 .andExpect(content().string(containsString("Taggarna är tillsammans längre än 32 767 tecken.")));
 
         assertThat(wineService.listWines(owner)).isEmpty();
+    }
+
+    @Test
+    void skaVisaFelFörFlerÄnHundraTaggarBådeVidTilläggOchRedigering() throws Exception {
+        String[] tags = IntStream.range(0, 101).mapToObj(i -> "t" + i).toArray(String[]::new);
+
+        mockMvc.perform(wine(post("/wines")).param("tags", tags))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Ett vin kan ha högst 100 taggar.")))
+                .andExpect(content().string(containsString("value=\"t100\"")));
+        assertThat(wineService.listWines(owner)).isEmpty();
+
+        Wine saved = wineService.save(Wine.builder().name("Barolo").quantity(1).owner(owner).build());
+        mockMvc.perform(wine(post("/wines/{id}/redigera", saved.id().value())).param("tags", tags))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Ett vin kan ha högst 100 taggar.")));
+        assertThat(wineService.findById(saved.id(), owner).orElseThrow().tags()).isEmpty();
     }
 
     @Test

@@ -17,6 +17,7 @@ public final class WineLimits {
      * räknat som Excel räknar, i UTF-16-enheter (en emoji är två).
      */
     public static final int MAX_FREE_TEXT_LENGTH = 32_767;
+    public static final int MAX_TAGS = 100;
     public static final int MAX_QUANTITY = 100_000;
     public static final int MAX_VINTAGE = 9999;
     public static final BigDecimal MAX_VIVINO = new BigDecimal("9.9");
@@ -42,6 +43,10 @@ public final class WineLimits {
     /** Databasen kan inte spara NUL-tecken, så de tas bort ur inmatade och importerade värden. */
     public static String withoutNul(String value) {
         return value == null ? null : value.replace("\0", "");
+    }
+
+    public static boolean tagCountFits(int count) {
+        return count <= MAX_TAGS;
     }
 
     public static boolean quantityFits(long quantity) {

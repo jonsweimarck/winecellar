@@ -73,6 +73,12 @@ public class WineController {
         return WineLimits.MAX_VIVINO;
     }
 
+    /** Vinformulärets tak för antalet taggar, samma som servern och importen. */
+    @ModelAttribute("maxTags")
+    int maxTags() {
+        return WineLimits.MAX_TAGS;
+    }
+
     /** WINE-75: NUL tas bort ur inskickade textvärden. Taggarna binds förbi editorn, se normalizeTags. */
     @InitBinder
     void removeNul(WebDataBinder binder) {
