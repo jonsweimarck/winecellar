@@ -1,0 +1,22 @@
+name: Analys (veckovis)
+
+# OSV-Scanner en gång i veckan: nya sårbarheter kan bli kända utan att något
+# ändras här. Måndagar (UTC).
+#
+# Egen fil: GitHub stänger av ett schemalagt arbetsflöde i ett publikt repo efter
+# 60 dagar utan aktivitet. Då ska bara veckokörningen försvinna, inte analyserna
+# av PR och push. Själva stegen finns i analys.yml, där SpotBugs hoppas över vid
+# schemalagd körning.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  analys:
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/analys.yml

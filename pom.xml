@@ -27,6 +27,9 @@
         <!-- Markdown-tolkning av chattassistentens svar (WINE-53) - se
              ChatMarkdownRenderer (web-paketet). -->
         <commonmark.version>0.24.0</commonmark.version>
+        <!-- Statisk analys (WINE-69, ADR 0030). -->
+        <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
+        <findsecbugs.version>1.14.0</findsecbugs.version>
     </properties>
 
     <dependencies>
@@ -204,6 +207,30 @@
                         </goals>
                     </execution>
                 </executions>
+            </plugin>
+
+            <!-- SpotBugs med FindSecBugs. Medvetet utan <executions>: analysen
+                 körs bara när den anropas (`mvn compile spotbugs:spotbugs`), så
+                 varken `mvn verify` eller Clever Clouds `spring-boot:run` kör
+                 den. Målet `spotbugs` rapporterar bara; `check`, som fäller
+                 bygget, används inte. -->
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>${spotbugs-maven-plugin.version}</version>
+                <configuration>
+                    <htmlOutput>true</htmlOutput>
+                    <sarifOutput>true</sarifOutput>
+                    <!-- Sökvägar från repots rot, så att GitHub hittar källraderna. -->
+                    <sarifFullPath>true</sarifFullPath>
+                    <plugins>
+                        <plugin>
+                            <groupId>com.h3xstream.findsecbugs</groupId>
+                            <artifactId>findsecbugs-plugin</artifactId>
+                            <version>${findsecbugs.version}</version>
+                        </plugin>
+                    </plugins>
+                </configuration>
             </plugin>
         </plugins>
     </build>

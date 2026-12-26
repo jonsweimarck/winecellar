@@ -1,0 +1,29 @@
+version: 2
+
+# Uppdateringar föreslås en gång i veckan. Mindre uppdateringar (minor och
+# patch) samlas i en gemensam PR per ekosystem; större får var sin.
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      mindre-uppdateringar:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      mindre-uppdateringar:
+        update-types: [minor, patch]
+
+  # OSV-Scanners image, låst på digest.
+  - package-ecosystem: docker
+    directory: /.github/osv-scanner
+    schedule:
+      interval: weekly
+    groups:
+      mindre-uppdateringar:
+        update-types: [minor, patch]

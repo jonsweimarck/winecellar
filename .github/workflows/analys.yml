@@ -1,0 +1,121 @@
+name: Analys
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  # Anropas av analys-veckovis.yml. Schemat ligger i en egen fil eftersom GitHub
+  # stänger av hela det schemalagda arbetsflödet efter 60 dagar utan aktivitet.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Händelsen ingår, så att schemat och en push till master inte tränger undan
+  # varandra.
+  group: analys-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Analyserna bara rapporterar (ADR 0030): fynd fäller aldrig ett jobb, men ett
+# verktyg som inte kan köras gör det.
+#
+# Repot är publikt, så fynden får inte hamna i byggloggen eller i en artefakt.
+# De laddas bara upp som SARIF till GitHubs code scanning.
+#
+# En PR från en fork har en token som inte får skriva till code scanning. Ett
+# misslyckat uppladdningssteg fäller därför inte jobbet där.
+jobs:
+  osv-scanner:
+    name: OSV-Scanner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Verktygets version står i Dockerfilen, låst på digest.
+      - name: Bygg OSV-Scanner
+        run: docker build --quiet --tag osv-scanner .github/osv-scanner
+
+      # All utskrift fångas i en fil. Avslutningskod 0 (inga fynd) och 1 (fynd)
+      # betyder att skanningen gick igenom; först vid andra koder visas filen.
+      # Misslyckas upplösningen av beroendena (deps.dev eller Maven Central nere)
+      # blir koden ändå 1 och resultatet ofullständigt, och på master skulle det
+      # stänga larm som åtgärdade. Då fälls jobbet före uppladdningen, och bara
+      # felraderna och orsaksraden efter dem visas. Allt som skrivs ut från loggen
+      # går genom maskeringen, så att inget sårbarhets-ID hamnar i byggloggen.
+      # Källan monteras skrivskyddad, på samma sökväg så att sökvägarna i
+      # resultatet stämmer med repot. Resultatet skrivs i en egen katalog.
+      - name: Skanna beroendena
+        run: |
+          mask() {
+            sed -E 's/GHSA(-[0-9a-z]{4}){3}|(CVE|MAL|OSV|BIT-[a-z0-9]+)-[0-9]{4}-[0-9]+/[maskerat]/gI'
+          }
+          mkdir "$RUNNER_TEMP/osv-out"
+          status=0
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
+            --volume "$RUNNER_TEMP/osv-out:/out" \
+            osv-scanner scan source \
+            --lockfile="$GITHUB_WORKSPACE/pom.xml" \
+            --format=sarif \
+            --output-file=/out/osv.sarif \
+            > "$RUNNER_TEMP/osv.log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            mask < "$RUNNER_TEMP/osv.log"
+            exit "$status"
+          fi
+          if grep -qE "Error running|failed resolution" "$RUNNER_TEMP/osv.log"; then
+            grep -A1 -E "Error running|failed resolution" "$RUNNER_TEMP/osv.log" | mask
+            echo "::error::Beroendena kunde inte lösas upp; resultatet är ofullständigt och laddas inte upp."
+            exit 1
+          fi
+          test -s "$RUNNER_TEMP/osv-out/osv.sarif"
+
+      - name: Ladda upp till code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        # Samma analysnyckel även när veckoflödet anropar. Annars härleds den ur
+        # anroparens filnamn, och larmen på master delas på två konfigurationer.
+        env:
+          CODEQL_ACTION_ANALYSIS_KEY: .github/workflows/analys.yml:osv-scanner
+        continue-on-error: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
+        with:
+          sarif_file: ${{ runner.temp }}/osv-out/osv.sarif
+          category: osv-scanner
+
+  spotbugs:
+    name: SpotBugs med FindSecBugs
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # --quiet: bara fel skrivs ut.
+      - name: Analysera koden
+        run: mvn -B -ntp --quiet compile spotbugs:spotbugs
+
+      - name: Ladda upp till code scanning
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        continue-on-error: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
+        with:
+          sarif_file: target/spotbugsSarif.json
+          category: spotbugs
