@@ -19,7 +19,7 @@
 
     <properties>
         <java.version>21</java.version>
-        <cucumber.version>7.18.1</cucumber.version>
+        <cucumber.version>8.1.0</cucumber.version>
         <playwright.version>1.61.0</playwright.version>
         <!-- Excel-import/export (ADR 0014). Importen tolkar uppladdade filer, så
              håll versionen uppdaterad. -->
