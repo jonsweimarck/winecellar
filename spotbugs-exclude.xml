@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Undantag från SpotBugs/FindSecBugs (ADR 0031). Bara fynd på nivån "note" undantas här; fynd på
+  nivån "warning" och uppåt rättas. Ett undantag ska ha en motivering och vara så snävt det går.
+-->
+<FindBugsFilter xmlns="https://github.com/spotbugs/filter/3.0.0">
+
+    <!--
+      Objekt lämnar ut eller tar emot en referens till något muterbart. Gäller dels beroenden som
+      Spring injicerar (delningen är hela meningen), dels record-typer med samlingar eller byte-fält
+      som bara lever inom applikationen - ingen opålitlig kod körs i samma process, och
+      domänlagret är medvetet tunt (ADR 0001). Undantaget gäller hela mönstret, eftersom varje ny
+      tjänst med injicerade beroenden annars ger ett nytt, likadant fynd.
+    -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- Konstruktorn validerar sina argument. Hotet (en finalizer-attack från en underklass)
+         förutsätter fientlig kod i samma process. -->
+    <Match>
+        <Class name="com.example.winecellar.application.MailBudget"/>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+
+    <!-- Texten skickas till språkmodellen, inte till en fil. Radbrytningen ska vara "\n" oavsett plattform. -->
+    <Match>
+        <Class name="com.example.winecellar.infrastructure.AnthropicWineChatAssistant"/>
+        <Bug pattern="VA_FORMAT_STRING_USES_NEWLINE"/>
+    </Match>
+
+    <!-- Beror på Spring Securitys nullbarhetsannoteringar; lösenordet är aldrig null här. -->
+    <Match>
+        <Class name="com.example.winecellar.web.TruncatingPasswordEncoder"/>
+        <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
+    </Match>
+
+    <!-- Överflödiga men ofarliga nullkontroller. -->
+    <Match>
+        <Class name="com.example.winecellar.web.WineController"/>
+        <Method name="resolveFilter"/>
+        <Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
+    </Match>
+</FindBugsFilter>

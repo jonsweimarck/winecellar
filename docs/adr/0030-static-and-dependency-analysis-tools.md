@@ -5,6 +5,10 @@
 Accepted (2026-12-25, WINE-69). Fyller i det val som [0029](0029-ci-build-and-analysis-in-github-actions.md)
 lämnade öppet.
 
+**Uppdatering (WINE-71, 2026-12-26):** att analyserna bara rapporterar, och att gränsen för vad som
+stoppar en merge är obeslutad, är ändrat av [0031](0031-merge-gate-for-tests-and-security-findings.md).
+Övriga delar av beslutet nedan gäller oförändrat.
+
 ## Context
 
 Både den egna koden och de paketversioner som används ska analyseras vid varje ändring. Repot är publikt,

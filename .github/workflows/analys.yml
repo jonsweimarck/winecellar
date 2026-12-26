@@ -18,8 +18,10 @@ concurrency:
   group: analys-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Analyserna bara rapporterar (ADR 0030): fynd fäller aldrig ett jobb, men ett
-# verktyg som inte kan köras gör det.
+# Spärren (ADR 0031): OSV-Scanner fäller jobbet på en PR som för in en hög eller
+# kritisk sårbarhet. CodeQL och SpotBugs spärras i stället av GitHubs regler för
+# huvudgrenen, så deras jobb fälls aldrig av fynd. Ett verktyg som inte kan köras
+# fäller alltid jobbet.
 #
 # Repot är publikt, så fynden får inte hamna i byggloggen eller i en artefakt.
 # De laddas bara upp som SARIF till GitHubs code scanning.
@@ -38,46 +40,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Basens pom.xml behövs för spärren nedan.
+          fetch-depth: 2
 
       # Verktygets version står i Dockerfilen, låst på digest.
       - name: Bygg OSV-Scanner
         run: docker build --quiet --tag osv-scanner .github/osv-scanner
 
-      # All utskrift fångas i en fil. Avslutningskod 0 (inga fynd) och 1 (fynd)
-      # betyder att skanningen gick igenom; först vid andra koder visas filen.
-      # Misslyckas upplösningen av beroendena (deps.dev eller Maven Central nere)
-      # blir koden ändå 1 och resultatet ofullständigt, och på master skulle det
-      # stänga larm som åtgärdade. Då fälls jobbet före uppladdningen, och bara
-      # felraderna och orsaksraden efter dem visas. Allt som skrivs ut från loggen
-      # går genom maskeringen, så att inget sårbarhets-ID hamnar i byggloggen.
-      # Källan monteras skrivskyddad, på samma sökväg så att sökvägarna i
-      # resultatet stämmer med repot. Resultatet skrivs i en egen katalog.
       - name: Skanna beroendena
         run: |
-          mask() {
-            sed -E 's/GHSA(-[0-9a-z]{4}){3}|(CVE|MAL|OSV|BIT-[a-z0-9]+)-[0-9]{4}-[0-9]+/[maskerat]/gI'
-          }
           mkdir "$RUNNER_TEMP/osv-out"
-          status=0
-          docker run --rm \
-            --user "$(id -u):$(id -g)" \
-            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
-            --volume "$RUNNER_TEMP/osv-out:/out" \
-            osv-scanner scan source \
-            --lockfile="$GITHUB_WORKSPACE/pom.xml" \
-            --format=sarif \
-            --output-file=/out/osv.sarif \
-            > "$RUNNER_TEMP/osv.log" 2>&1 || status=$?
-          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
-            mask < "$RUNNER_TEMP/osv.log"
-            exit "$status"
-          fi
-          if grep -qE "Error running|failed resolution" "$RUNNER_TEMP/osv.log"; then
-            grep -A1 -E "Error running|failed resolution" "$RUNNER_TEMP/osv.log" | mask
-            echo "::error::Beroendena kunde inte lösas upp; resultatet är ofullständigt och laddas inte upp."
-            exit 1
-          fi
-          test -s "$RUNNER_TEMP/osv-out/osv.sarif"
+          bash .github/osv-scanner/skanna.sh "$GITHUB_WORKSPACE" sarif "$RUNNER_TEMP/osv-out/osv.sarif"
 
       - name: Ladda upp till code scanning
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -89,6 +62,17 @@ jobs:
         with:
           sarif_file: ${{ runner.temp }}/osv-out/osv.sarif
           category: osv-scanner
+
+      # Efter uppladdningen, så att fynden syns i code scanning även när spärren slår till.
+      # Vid en PR är den utcheckade committen sammanslagningen; HEAD^1 är basen.
+      - name: Stoppa nya allvarliga sårbarheter
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir "$RUNNER_TEMP/bas"
+          git show HEAD^1:pom.xml > "$RUNNER_TEMP/bas/pom.xml"
+          bash .github/osv-scanner/skanna.sh "$RUNNER_TEMP/bas" json "$RUNNER_TEMP/osv-out/bas.json"
+          bash .github/osv-scanner/skanna.sh "$GITHUB_WORKSPACE" json "$RUNNER_TEMP/osv-out/andrad.json"
+          bash .github/osv-scanner/nya-fynd.sh "$RUNNER_TEMP/osv-out/bas.json" "$RUNNER_TEMP/osv-out/andrad.json"
 
   spotbugs:
     name: SpotBugs med FindSecBugs

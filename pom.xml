@@ -221,6 +221,7 @@
                 <configuration>
                     <htmlOutput>true</htmlOutput>
                     <sarifOutput>true</sarifOutput>
+                    <excludeFilterFile>spotbugs-exclude.xml</excludeFilterFile>
                     <!-- Sökvägar från repots rot, så att GitHub hittar källraderna. -->
                     <sarifFullPath>true</sarifFullPath>
                     <plugins>

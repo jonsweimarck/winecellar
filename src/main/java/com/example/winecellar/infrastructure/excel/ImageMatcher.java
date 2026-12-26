@@ -74,7 +74,7 @@ public final class ImageMatcher {
         Map<String, List<Path>> candidatesByStem = new HashMap<>();
         try (Stream<Path> files = Files.list(imageFolder)) {
             for (Path file : files.filter(Files::isRegularFile).toList()) {
-                String fileName = file.getFileName().toString();
+                String fileName = file.toFile().getName();
                 int dotIndex = fileName.lastIndexOf('.');
                 if (dotIndex <= 0) {
                     continue;
@@ -114,7 +114,7 @@ public final class ImageMatcher {
         if (file == null) {
             return null;
         }
-        String fileName = file.getFileName().toString();
+        String fileName = file.toFile().getName();
         String extension = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
         return new Image(Files.readAllBytes(file), MIME_BY_EXTENSION.get(extension));
     }
