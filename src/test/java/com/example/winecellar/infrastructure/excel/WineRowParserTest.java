@@ -4,6 +4,7 @@ import com.example.winecellar.domain.Rating;
 import com.example.winecellar.domain.Wine;
 import com.example.winecellar.domain.WineType;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -368,6 +369,70 @@ class WineRowParserTest {
         assertThat(wine.vintage()).isEqualTo(9999);
         assertThat(wine.quantity()).isEqualTo(100_000);
     }
+
+    /**
+     * WINE-76: Excel lagrar datum som löpnummer, så talet 20240315 är ett datum långt efter år 9999.
+     * 2958466 är dagen efter 31 december 9999; negativa tal är inga datum alls.
+     */
+    @ParameterizedTest
+    @CsvSource({"20240315", "2958466", "-1", "-20240315", "1E300"})
+    void skaAvvisaInköpsdatumUtanförGränserna(double excelValue) {
+        Row row = minimalRow();
+        writeCell(row, 8, excelValue);
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(INVALID_DATE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"20240315", "-1"})
+    void skaAvvisaDatumformateradCellUtanförGränserna(double excelValue) {
+        Row row = minimalRow();
+        writeCell(row, 8, excelValue);
+        formatAsDate(row.getCell(8));
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(INVALID_DATE);
+    }
+
+    @Test
+    void skaTillåtaInköpsdatumPåSjälvaGränsen() {
+        Row row = minimalRow();
+        writeCell(row, 8, 2958465);
+
+        assertThat(parser.parse(row).purchaseDate()).isEqualTo(LocalDate.of(9999, 12, 31));
+    }
+
+    @Test
+    void skaExporteraOchImporteraGränsdatumetIgen() {
+        Row row = minimalRow();
+        CellStyle dateFormat = row.getSheet().getWorkbook().createCellStyle();
+        dateFormat.setDataFormat((short) 14);
+        Wine wine = Wine.builder().name("Barolo").quantity(1).purchaseDate(LocalDate.of(9999, 12, 31)).build();
+        Row exported = row.getSheet().createRow(2);
+        new WineRowWriter().write(wine, exported, dateFormat);
+
+        assertThat(parser.parse(exported).purchaseDate()).isEqualTo(LocalDate.of(9999, 12, 31));
+    }
+
+    @Test
+    void skaIgnoreraTextIDatumkolumnen() {
+        Row row = minimalRow();
+        writeCell(row, 8, "20240315");
+
+        assertThat(parser.parse(row).purchaseDate()).isNull();
+    }
+
+    private static void formatAsDate(Cell cell) {
+        CellStyle style = cell.getSheet().getWorkbook().createCellStyle();
+        style.setDataFormat((short) 14);
+        cell.setCellStyle(style);
+    }
+
+    private static final String INVALID_DATE =
+            "Rad 2: inköpsdatumet måste vara ett datum mellan år 1 och 9999 (inte t.ex. talet 20240315)";
 
     private Row minimalRow() {
         Row row = rowWith(sheet -> {

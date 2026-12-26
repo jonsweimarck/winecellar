@@ -214,6 +214,12 @@ public final class WineRowParser {
         LocalDateTime dateTime = DateUtil.isCellDateFormatted(cell)
                 ? cell.getLocalDateTimeCellValue()
                 : DateUtil.getLocalDateTime(cell.getNumericCellValue());
+        // POI ger null för negativa tal och för tal efter 31 december 9999.
+        if (dateTime == null || !WineLimits.purchaseDateFits(dateTime.toLocalDate())) {
+            throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1)
+                    + ": inköpsdatumet måste vara ett datum mellan år " + WineLimits.MIN_YEAR + " och "
+                    + WineLimits.MAX_YEAR + " (inte t.ex. talet 20240315)");
+        }
         return dateTime.toLocalDate();
     }
 

@@ -118,7 +118,7 @@ final class WineFormErrors {
         return parse("purchaseDate", value, raw -> {
             try {
                 LocalDate date = LocalDate.parse(raw);
-                if (date.getYear() >= WineLimits.MIN_YEAR && date.getYear() <= WineLimits.MAX_YEAR) {
+                if (WineLimits.purchaseDateFits(date)) {
                     return date;
                 }
             } catch (DateTimeParseException e) {

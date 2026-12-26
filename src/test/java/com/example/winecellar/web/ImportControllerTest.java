@@ -399,6 +399,37 @@ class ImportControllerTest {
     }
 
     @Test
+    void skaHoppaÖverRadMedOgiltigtInköpsdatumOchImporteraÖvriga() throws Exception {
+        when(wineService.checkForDuplicate(any(), eq(MIN_ANVÄNDARE_ID)))
+                .thenReturn(new DuplicateCheck.NoDuplicate());
+        MockMultipartFile fil;
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Vin");
+            skrivRad(sheet, 0, "Rubrik", "", "", 0, 0);
+            skrivRad(sheet, 1, "Barolo", "", "Rött", 0, 1);
+            sheet.getRow(1).createCell(8).setCellValue(20240315);
+            skrivRad(sheet, 2, "Rioja", "Muga", "Rött", 2020, 1);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            fil = new MockMultipartFile("fil", "vinlista.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", out.toByteArray());
+        }
+
+        MvcResult result = mockMvc.perform(multipart("/import").file(fil).with(user("testperson")).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Rad 2: inköpsdatumet måste vara ett datum")))
+                .andReturn();
+        mockMvc.perform(post("/import/commit")
+                        .session((MockHttpSession) result.getRequest().getSession())
+                        .with(user("testperson")).with(csrf()))
+                .andExpect(status().is3xxRedirection());
+
+        ArgumentCaptor<Wine> captor = ArgumentCaptor.forClass(Wine.class);
+        verify(wineService).save(captor.capture());
+        assertThat(captor.getValue().name()).isEqualTo("Rioja");
+    }
+
+    @Test
     void skaBeOmNyUppladdningNärDenMellanlagradeFilenÄrBorta() throws Exception {
         stubbaDubblettkontroll();
         MockHttpSession session = körTorrkörning();
