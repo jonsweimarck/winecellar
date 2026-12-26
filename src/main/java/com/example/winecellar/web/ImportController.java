@@ -17,6 +17,8 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -28,6 +30,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -60,6 +63,10 @@ public class ImportController {
 
     static final String SESSION_KEY_PENDING_IMPORT_PATH = "pendingImportPath";
     static final String TEMP_DIR_PREFIX = "winecellar-import-";
+    /** Filsystemens vanliga gräns för ett filnamn. */
+    private static final int MAX_FILENAME_BYTES = 255;
+    private static final String NO_PENDING_IMPORT = "Ingen påbörjad import hittades - ladda upp filen igen.";
+    private static final Logger log = LoggerFactory.getLogger(ImportController.class);
 
     private final ImportPreviewService importPreviewService;
     private final WineService wineService;
@@ -125,9 +132,10 @@ public class ImportController {
         UserId owner = CurrentUser.owner(authentication, userRepository);
 
         String pendingPath = (String) request.getSession().getAttribute(SESSION_KEY_PENDING_IMPORT_PATH);
-        if (pendingPath == null) {
-            redirectAttributes.addFlashAttribute("error",
-                    "Ingen påbörjad import hittades - ladda upp filen igen.");
+        // Mappen kan ha städats bort eller försvunnit vid en omstart medan sessionen lever.
+        if (pendingPath == null || !Files.exists(Path.of(pendingPath, "data.xlsx"))) {
+            request.getSession().removeAttribute(SESSION_KEY_PENDING_IMPORT_PATH);
+            redirectAttributes.addFlashAttribute("error", NO_PENDING_IMPORT);
             return "redirect:/import";
         }
         Path tempDir = Path.of(pendingPath);
@@ -242,6 +250,10 @@ public class ImportController {
                 // INUTI bildmappen ("..", "." och "/" hoppas över).
                 Path baseName = Path.of(originalFilename).getFileName();
                 if (baseName == null) {
+                    continue;
+                }
+                if (baseName.toString().getBytes(StandardCharsets.UTF_8).length > MAX_FILENAME_BYTES) {
+                    log.warn("Hoppar över en bild vars filnamn är längre än {} byte", MAX_FILENAME_BYTES);
                     continue;
                 }
                 Path target = imagesDir.resolve(baseName).normalize();
