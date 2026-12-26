@@ -1291,6 +1291,8 @@ i `infrastructure/excel/`.
   `commons-compress` ner till en äldre version faller alla IT på `NoClassDefFoundError`. (2) Spring
   Security 7 svarar med en RELATIV `Location: /login`; i drift gör
   `ForwardedHeaderFilter` den absolut igen, men i `@WebMvcTest` syns den relativa.
+  (Spring Boot 4.2 gör dessutom omdirigeringar relativa och 303 bakom proxyn som
+  standard - `server.tomcat.servlet.use-relative-redirects: false` behåller det gamla.)
   (3) `TestRestTemplate` följer omdirigeringar även efter POST - använd
   `withRedirects(HttpRedirects.DONT_FOLLOW)` när 302-svaret själv ska testas.
   (4) JSON är Jackson 3 (`tools.jackson`): konverteringar som `asInt()`/`asString()`

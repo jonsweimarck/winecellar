@@ -57,6 +57,10 @@ server:
     # höjs. Total storlek begränsas fortfarande av spring.servlet.multipart ovan.
     max-part-count: 500
     max-part-header-size: 2KB
+    servlet:
+      # Spring Boot 4.2 gör omdirigeringar relativa som standard. Bakom proxyn
+      # ska de vara absoluta (https) och svara 302, se ForwardedHeadersIT.
+      use-relative-redirects: false
   # Clever Cloud terminerar TLS i en framförliggande reverse proxy/load
   # balancer och skickar vanlig HTTP internt till appen, med det ursprungliga
   # protokollet signalerat via X-Forwarded-Proto (bekräftat av Clever Clouds
