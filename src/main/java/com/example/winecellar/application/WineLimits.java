@@ -1,6 +1,7 @@
 package com.example.winecellar.application;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * Vilka värden ett vin får ha för att kunna sparas. Delas av Excel-importen och vinformuläret
@@ -55,6 +56,10 @@ public final class WineLimits {
 
     public static boolean vintageFits(long vintage) {
         return vintage >= -MAX_VINTAGE && vintage <= MAX_VINTAGE;
+    }
+
+    public static boolean purchaseDateFits(LocalDate date) {
+        return date.getYear() >= MIN_YEAR && date.getYear() <= MAX_YEAR;
     }
 
     public static boolean priceFits(BigDecimal price) {
