@@ -5,7 +5,6 @@ import com.example.winecellar.application.WineChatAssistant;
 import com.example.winecellar.support.SharedPostgres;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
-import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import org.junit.jupiter.api.AfterAll;
@@ -77,43 +76,25 @@ class ChattFormIT extends SharedPostgres {
 
     @Test
     void skaVisaVäntestatusMedanEnNyKonversationSkapas() {
-        fördröjtSvar("Ett vinförslag");
+        when(wineChatAssistant.reply(any(), any())).thenReturn(Optional.of("Ett vinförslag"));
 
         try (BrowserContext context = nyKontext()) {
             Page page = context.newPage();
             page.navigate("http://localhost:" + port + "/chatt");
 
             page.locator(".ny-konversation textarea[name=message]").fill("Vilket vin passar till fisk?");
-            klickaUtanAttVäntaPåNavigering(page.locator(".ny-konversation button[type=submit]"));
-
-            // Statustexten sätts synkront i submit-handlern (se
-            // chatt-lista.html), innan sidan navigerar bort - fördröjningen
-            // ovan simulerar bara den riktiga LLM-anropstiden så testet får
-            // ett pålitligt fönster att observera den i. noWaitAfter behövs
-            // eftersom Playwrights click() annars väntar in HELA
-            // navigeringen (inklusive vårt konstgjorda dröjsmål) innan
-            // metoden ens returnerar - för sent för att observera statusen.
-            // Statusen och knappens disabled-läge läses i EN enda
-            // evaluate-avläsning, inte två separata Locator-anrop - annars
-            // hinner navigeringen (redirecten efter dröjsmålet) i sällsynta
-            // fall gå igenom mellan de två avläsningarna och ge ett falskt
-            // negativt resultat på den andra. Punkterna cyklar 1-2-3 i
-            // evighet (WINE-54, vantestatus.js) - texten matchas därför med
-            // ett mönster (1-3 avslutande punkter) i stället för en exakt
-            // sträng, eftersom exakt VILKET steg i loopen assertionen råkar
-            // träffa inte är deterministiskt.
-            Map<String, Object> väntestatus =
-                    läsVäntestatus(page, "ny-konversation-status", ".ny-konversation button[type=submit]");
-            assertThat((String) väntestatus.get("text")).matches("Skickar meddelande, väntar på svar\\.{1,3}");
-            assertThat(väntestatus.get("disabled")).isEqualTo(true);
-
+            recordStatusOnSubmit(page, "ny-konversation-status", ".ny-konversation button[type=submit]");
+            page.locator(".ny-konversation button[type=submit]").click();
             page.waitForURL(Pattern.compile(".*/chatt/\\d+"));
+
+            assertRecordedWaitingStatus(page);
         }
     }
 
     @Test
     void skaVisaVäntestatusMedanSvarVäntasPåEttMeddelande() {
-        fördröjtSvar("Första svaret");
+        when(wineChatAssistant.reply(any(), any()))
+                .thenReturn(Optional.of("Första svaret"), Optional.of("Andra svaret"));
 
         try (BrowserContext context = nyKontext()) {
             Page page = context.newPage();
@@ -122,16 +103,13 @@ class ChattFormIT extends SharedPostgres {
             page.locator(".ny-konversation button[type=submit]").click();
             page.waitForURL(Pattern.compile(".*/chatt/\\d+"));
 
-            fördröjtSvar("Andra svaret");
             page.locator(".nytt-meddelande textarea[name=message]").fill("Några fler förslag?");
-            klickaUtanAttVäntaPåNavigering(page.locator(".nytt-meddelande button[type=submit]"));
+            recordStatusOnSubmit(page, "nytt-meddelande-status", ".nytt-meddelande button[type=submit]");
+            page.locator(".nytt-meddelande button[type=submit]").click();
+            // Samma adress före och efter, så vänta på det nya svaret i stället.
+            page.getByText("Andra svaret").waitFor();
 
-            // Se kommentaren i föregående test för varför texten matchas
-            // med ett mönster i stället för en exakt sträng.
-            Map<String, Object> väntestatus =
-                    läsVäntestatus(page, "nytt-meddelande-status", ".nytt-meddelande button[type=submit]");
-            assertThat((String) väntestatus.get("text")).matches("Skickar meddelande, väntar på svar\\.{1,3}");
-            assertThat(väntestatus.get("disabled")).isEqualTo(true);
+            assertRecordedWaitingStatus(page);
         }
     }
 
@@ -197,30 +175,27 @@ class ChattFormIT extends SharedPostgres {
                 .toList();
     }
 
-    private void klickaUtanAttVäntaPåNavigering(Locator knapp) {
-        knapp.click(new Locator.ClickOptions().setNoWaitAfter(true));
-    }
-
     /**
-     * Läser statustext och knappens disabled-läge i EN evaluate-avläsning
-     * (se kommentaren vid anropsplatsen) - ett atomärt ögonblicksvärde,
-     * inte två separata Locator-anrop som var för sig kan hamna på var sin
-     * sida om redirecten.
+     * The status is set synchronously in the page's submit handler, just before
+     * the page is left. Reading it from the test afterwards races with that
+     * navigation, so the browser itself saves it at submit time. A listener on
+     * window runs after the form's own handler.
      */
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> läsVäntestatus(Page page, String statusId, String knappSelector) {
-        return (Map<String, Object>) page.evaluate(
-                "() => ({" +
-                        "text: document.getElementById('" + statusId + "').textContent," +
-                        "disabled: document.querySelector('" + knappSelector + "').disabled" +
-                        "})");
+    private void recordStatusOnSubmit(Page page, String statusId, String buttonSelector) {
+        page.evaluate("([statusId, buttonSelector]) => window.addEventListener('submit', () => "
+                        + "sessionStorage.setItem('waitingStatus', JSON.stringify({"
+                        + "text: document.getElementById(statusId).textContent,"
+                        + "disabled: document.querySelector(buttonSelector).disabled})))",
+                List.of(statusId, buttonSelector));
     }
 
-    private void fördröjtSvar(String svar) {
-        when(wineChatAssistant.reply(any(), any())).thenAnswer(invocation -> {
-            Thread.sleep(800);
-            return Optional.of(svar);
-        });
+    // Punkterna cyklar 1-2-3 (WINE-54, vantestatus.js), därav mönstret.
+    @SuppressWarnings("unchecked")
+    private void assertRecordedWaitingStatus(Page page) {
+        Map<String, Object> status = (Map<String, Object>) page.evaluate(
+                "() => JSON.parse(sessionStorage.getItem('waitingStatus'))");
+        assertThat((String) status.get("text")).matches("Skickar meddelande, väntar på svar\\.{1,3}");
+        assertThat(status.get("disabled")).isEqualTo(true);
     }
 
     /** WINE-12: formulärinloggning med session - se LabelScanFormIT. */
