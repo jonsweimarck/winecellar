@@ -74,6 +74,9 @@ public class AnthropicWineChatAssistant implements WineChatAssistant {
                     .body(requestBody)
                     .retrieve()
                     .body(JsonNode.class);
+            if (response == null) {
+                return Optional.empty();
+            }
             String text = AnthropicApiClient.extractResponseText(response);
             return text.isBlank() ? Optional.empty() : Optional.of(text);
         } catch (Exception e) {

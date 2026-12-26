@@ -232,14 +232,23 @@ public class ImportController {
         Files.copy(fil.getInputStream(), tempDir.resolve("data.xlsx"));
 
         if (bilder != null && !bilder.isEmpty()) {
-            Path imagesDir = Files.createDirectory(tempDir.resolve("bilder"));
+            Path imagesDir = Files.createDirectory(tempDir.resolve("bilder")).normalize();
             for (MultipartFile bild : bilder) {
                 String originalFilename = bild.getOriginalFilename();
                 if (bild.isEmpty() || originalFilename == null || originalFilename.isBlank()) {
                     continue;
                 }
-                String baseName = Path.of(originalFilename).getFileName().toString();
-                Files.copy(bild.getInputStream(), imagesDir.resolve(baseName));
+                // Filnamnet kommer från klienten: bara sista ledet används, och det måste hamna
+                // INUTI bildmappen ("..", "." och "/" hoppas över).
+                Path baseName = Path.of(originalFilename).getFileName();
+                if (baseName == null) {
+                    continue;
+                }
+                Path target = imagesDir.resolve(baseName).normalize();
+                if (!target.startsWith(imagesDir) || target.equals(imagesDir)) {
+                    continue;
+                }
+                Files.copy(bild.getInputStream(), target);
             }
         }
         return tempDir;

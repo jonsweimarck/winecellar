@@ -4,7 +4,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** Valideringen är medvetet lös (WINE-59): korrekta adresser får inte underkännas. */
 class EmailAddressTest {
@@ -46,5 +49,13 @@ class EmailAddressTest {
     void skaAvvisaNullOchFörLångaAdresser() {
         assertThat(EmailAddress.normalize(null)).isEmpty();
         assertThat(EmailAddress.normalize("a".repeat(250) + "@example.com")).isEmpty();
+    }
+
+    @Test
+    void skaAvvisaSnabbtÄvenEnAdressByggdFörÅterspårning() {
+        String address = "a@" + "a.".repeat(120) + " x";
+
+        assertTimeoutPreemptively(Duration.ofSeconds(1),
+                () -> assertThat(EmailAddress.normalize(address)).isEmpty());
     }
 }

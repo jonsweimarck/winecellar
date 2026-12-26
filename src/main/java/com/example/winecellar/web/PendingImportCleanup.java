@@ -49,7 +49,7 @@ class PendingImportCleanup {
         try (var entries = Files.list(tempRoot)) {
             entries
                     .filter(Files::isDirectory)
-                    .filter(path -> path.getFileName().toString().startsWith(ImportController.TEMP_DIR_PREFIX))
+                    .filter(path -> path.toFile().getName().startsWith(ImportController.TEMP_DIR_PREFIX))
                     .filter(path -> isOlderThan(path, threshold))
                     .forEach(this::deleteRecursivelyQuietly);
         } catch (IOException e) {

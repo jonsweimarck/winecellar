@@ -9,6 +9,8 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -234,6 +236,21 @@ class WineRowParserTest {
         Wine wine = parser.parse(row);
 
         assertThat(wine.price()).isEqualByComparingTo("329.00");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "12,50 kr;12.50",
+            "12.5;12.50",
+            "99.-;99.00",
+            "ca 1,2,3;1.20",
+            "7 kr;7.00"
+    })
+    void skaTolkaFörstaTaletIEnPriscellMedText(String cell, String expected) {
+        Row row = minimalRow();
+        writeCell(row, 9, cell);
+
+        assertThat(parser.parse(row).price()).hasToString(expected);
     }
 
     @Test

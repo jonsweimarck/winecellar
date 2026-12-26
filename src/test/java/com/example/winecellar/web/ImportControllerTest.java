@@ -217,6 +217,25 @@ class ImportControllerTest {
         assertThat(Files.exists(Path.of(förstaSökvägen))).isFalse();
     }
 
+    @Test
+    void skaBaraSkrivaBildfilerInutiBildmappen() throws Exception {
+        stubbaDubblettkontroll();
+
+        MockHttpSession session = körTorrkörning(
+                bildfil(".."), bildfil("."), bildfil("/"), bildfil("../../utanfor.jpg"), bildfil("mapp/vanlig.jpg"));
+
+        Path tempDir = Path.of((String) session.getAttribute(ImportController.SESSION_KEY_PENDING_IMPORT_PATH));
+        try (var filer = Files.walk(tempDir)) {
+            assertThat(filer.filter(Files::isRegularFile)
+                    .map(fil -> tempDir.relativize(fil).toString().replace('\\', '/')))
+                    .containsExactlyInAnyOrder("data.xlsx", "bilder/utanfor.jpg", "bilder/vanlig.jpg");
+        }
+    }
+
+    private static MockMultipartFile bildfil(String filnamn) {
+        return new MockMultipartFile("bilder", filnamn, "image/jpeg", new byte[] {1, 2, 3});
+    }
+
     /**
      * WINE-38: dubbletter betraktas som importeringsfel och sparas inte.
      * Bara den rena "Rioja"-raden sparas; Barolo (fullständig dubblett) och

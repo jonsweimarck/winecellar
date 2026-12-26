@@ -385,9 +385,10 @@ fristående från flödet.
 
 ### Statisk analys och säkerhetsanalys
 
-Analyserna rapporterar bara - fynd fäller inte bygget, men en skanning som inte
-går igenom (t.ex. om beroendena inte kan lösas upp) gör det. Valet av verktyg står
-i [ADR 0030](docs/adr/0030-static-and-dependency-analysis-tools.md).
+Valet av verktyg står i [ADR 0030](docs/adr/0030-static-and-dependency-analysis-tools.md),
+och vad som stoppar en merge i [ADR 0031](docs/adr/0031-merge-gate-for-tests-and-security-findings.md).
+En skanning som inte går igenom (t.ex. om beroendena inte kan lösas upp) fäller
+alltid bygget.
 
 | Verktyg | Vad det tittar på | När | Var resultaten syns |
 |---|---|---|---|
@@ -405,6 +406,21 @@ Dependabots larm täcker bara de direkta beroendena; de indirekta bevakas av
 OSV-Scanner. GitHub stänger av schemalagda arbetsflöden i publika repon efter 60
 dagar utan aktivitet. Därför ligger veckokörningen i ett eget flöde; analyserna av
 PR och push påverkas inte. Slå på det igen under fliken Actions.
+
+#### Vad som stoppar en merge
+
+`master` skyddas av ett ruleset i GitHub (Settings → Rules): ändringar går via PR
+med gröna kontroller, utan force-push, borttagning eller möjlighet att gå förbi.
+Utöver `mvn verify` stoppar följande, när PR:en själv för in det:
+
+| Verktyg | Gräns | Var spärren sitter |
+|---|---|---|
+| CodeQL | Höga och kritiska säkerhetsfynd | CodeQL:s resultatkontroll på PR:en |
+| OSV-Scanner | Hög eller kritisk sårbarhet (CVSS 7,0+) som basens `pom.xml` inte har | Eget steg i jobbet (`.github/osv-scanner/nya-fynd.sh`) |
+| SpotBugs | Nivån warning eller högre, på ändrade rader | GitHubs regel för kodskanningsresultat |
+
+SpotBugs-undantag ligger i `spotbugs-exclude.xml`, med motivering. Bara fynd på
+nivån note undantas; övriga rättas.
 
 SpotBugs körs lokalt med
 

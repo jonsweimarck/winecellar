@@ -5,6 +5,8 @@ import com.example.winecellar.domain.User.UserId;
 import com.example.winecellar.domain.UserToken;
 import com.example.winecellar.domain.UserToken.Purpose;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,7 +30,8 @@ public class InMemoryUserTokenRepository implements UserTokenRepository {
     @Override
     public Optional<UserToken> findByHash(Purpose purpose, String tokenHash) {
         return tokens.values().stream()
-                .filter(t -> t.purpose() == purpose && t.tokenHash().equals(tokenHash))
+                .filter(t -> t.purpose() == purpose && MessageDigest.isEqual(
+                        t.tokenHash().getBytes(StandardCharsets.UTF_8), tokenHash.getBytes(StandardCharsets.UTF_8)))
                 .findFirst();
     }
 
