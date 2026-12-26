@@ -479,6 +479,9 @@ Namn och antal flaskor är obligatoriska vid import (samma regel som
 webb-UI:t, se [ADR 0016](docs/adr/0016-quantity-also-mandatory.md)) - en
 rad som saknar något av de två fälten eller på annat sätt inte kan
 tolkas hoppas över, utan att stoppa resten av importen.
+Detsamma gäller en rad vars värde inte ryms i databasen: text över 255 tecken i namn, producent,
+land, plats eller Systembolagets produktnummer, pris från 100 000 000 eller Vivino-betyg från 10.
+En bild vars filnamn är längre än 255 byte hoppas över.
 
 **Taggar (kolumn L)** är en kommaseparerad lista - flera taggar
 skrivs `Favorit, Vardag`. En tagg som själv innehåller ett kommatecken

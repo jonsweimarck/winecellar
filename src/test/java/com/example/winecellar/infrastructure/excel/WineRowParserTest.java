@@ -275,6 +275,61 @@ class WineRowParserTest {
                 .hasMessageContaining("munskänkarna-betyg");
     }
 
+    /**
+     * Gränserna är databasens: en rad som inte ryms ska stoppas här, så att
+     * den syns i förhandsvisningen i stället för att fälla commit-steget.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "1;land", "5;producent", "6;namn", "15;Systembolagets produktnummer", "21;plats"
+    })
+    void skaAvvisaForLångText(int col, String field) {
+        Row row = minimalRow();
+        writeCell(row, col, "x".repeat(256));
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Rad 2: " + field + " är längre än 255 tecken");
+    }
+
+    @Test
+    void skaTillåtaVärdenPåSjälvaGränsen() {
+        Row row = minimalRow();
+        writeCell(row, 6, "x".repeat(255));
+        writeCell(row, 9, 99_999_999.99);
+        writeCell(row, 19, 9.9);
+
+        Wine wine = parser.parse(row);
+
+        assertThat(wine.name()).hasSize(255);
+        assertThat(wine.price()).hasToString("99999999.99");
+        assertThat(wine.vivinoRating()).hasToString("9.9");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"100000000", "-100000000", "1000000000 kr"})
+    void skaAvvisaForStortPris(String price) {
+        Row row = minimalRow();
+        if (price.endsWith("kr")) {
+            writeCell(row, 9, price);
+        } else {
+            writeCell(row, 9, Double.parseDouble(price));
+        }
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .hasMessage("Rad 2: priset är för stort (högst 99 999 999,99)");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"9.95", "42", "-10"})
+    void skaAvvisaForStortVivinoBetyg(double rating) {
+        Row row = minimalRow();
+        writeCell(row, 19, rating);
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .hasMessage("Rad 2: Vivino-betyget är för stort (högst 9,9)");
+    }
+
     private Row minimalRow() {
         Row row = rowWith(sheet -> {
         });

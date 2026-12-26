@@ -8,6 +8,7 @@ import com.example.winecellar.application.WineService;
 import com.example.winecellar.domain.User;
 import com.example.winecellar.domain.User.UserId;
 import com.example.winecellar.domain.Wine;
+import org.springframework.util.FileSystemUtils;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -31,6 +32,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
@@ -373,6 +375,51 @@ class ImportControllerTest {
                 bildfil("sub1/Barolo.jpg"), bildfil("sub2/Barolo.jpg"), bildfil("sub2/Muga_Rioja_2020.jpg"));
 
         assertThat(vinMedNamn(sparade, "Barolo").image()).isNull();
+        assertThat(vinMedNamn(sparade, "Rioja").image()).isEqualTo(new byte[] {1, 2, 3});
+    }
+
+    @Test
+    void skaVisaIFörhandsvisningenVarförEnForLångRadHoppasÖver() throws Exception {
+        when(wineService.checkForDuplicate(any(), eq(MIN_ANVÄNDARE_ID)))
+                .thenReturn(new DuplicateCheck.NoDuplicate());
+        MockMultipartFile fil;
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Vin");
+            skrivRad(sheet, 0, "Rubrik", "", "", 0, 0);
+            skrivRad(sheet, 1, "x".repeat(256), "", "Rött", 0, 1);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            fil = new MockMultipartFile("fil", "vinlista.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", out.toByteArray());
+        }
+
+        mockMvc.perform(multipart("/import").file(fil).with(user("testperson")).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Rad 2: namn är längre än 255 tecken")));
+    }
+
+    @Test
+    void skaBeOmNyUppladdningNärDenMellanlagradeFilenÄrBorta() throws Exception {
+        stubbaDubblettkontroll();
+        MockHttpSession session = körTorrkörning();
+        FileSystemUtils.deleteRecursively(
+                Path.of((String) session.getAttribute(ImportController.SESSION_KEY_PENDING_IMPORT_PATH)));
+
+        mockMvc.perform(post("/import/commit").session(session).with(user("testperson")).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/import"))
+                .andExpect(flash().attribute("error",
+                        "Ingen påbörjad import hittades - ladda upp filen igen."));
+
+        assertThat(session.getAttribute(ImportController.SESSION_KEY_PENDING_IMPORT_PATH)).isNull();
+        verify(wineService, never()).save(any());
+    }
+
+    @Test
+    void skaHoppaÖverEnBildMedForLångtFilnamn() throws Exception {
+        List<Wine> sparade = importeraBaroloOchRioja(
+                bildfil("a".repeat(300) + ".jpg"), bildfil("Muga_Rioja_2020.jpg"));
+
         assertThat(vinMedNamn(sparade, "Rioja").image()).isEqualTo(new byte[] {1, 2, 3});
     }
 
