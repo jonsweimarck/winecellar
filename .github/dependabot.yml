@@ -10,6 +10,9 @@ updates:
     groups:
       mindre-uppdateringar:
         update-types: [minor, patch]
+        # Spring Boot får en egen PR: även en minor-version kan ändra beteendet.
+        exclude-patterns:
+          - "org.springframework.boot*"
 
   - package-ecosystem: github-actions
     directory: /
