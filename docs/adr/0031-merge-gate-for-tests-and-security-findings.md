@@ -20,11 +20,13 @@ fynd till en ändring bara om den berörda raden ändrats, och OSV-Scanners fynd
   analyserna. Den kan varken skrivas om eller tas bort. Inga godkännanden krävs, grenen behöver inte vara
   uppdaterad mot huvudgrenen och ingen kan gå förbi reglerna.
 - Gränsen är höga och kritiska säkerhetsfynd från CodeQL och OSV-Scanner, och nivån varning eller högre från
-  SpotBugs med FindSecBugs.
+  SpotBugs med FindSecBugs. CodeQL:s resultatkontroll stoppar dessutom övriga larm på nivån fel, vilket är
+  GitHubs standard. Beroenden som är kända som skadliga stoppas alltid, även utan angivet allvar.
 - Bara fynd som ändringen själv för in räknas.
 - CodeQL spärras genom sin egen resultatkontroll och SpotBugs genom GitHubs regel för kodskanningsresultat.
 - OSV-Scanner spärrar i sitt eget byggsteg: beroendena i ändringen jämförs med dem i huvudgrenen, och
-  steget misslyckas om en hög eller kritisk sårbarhet har tillkommit. Bara antalet skrivs ut.
+  steget misslyckas om en hög eller kritisk sårbarhet eller ett skadligt paket har tillkommit, eller om
+  resultatet inte har det väntade formatet. Bara antalet skrivs ut.
 - Befintliga fynd rättas eller undantas. Undantag ligger i repot, med motivering, så långt verktyget tillåter.
   Fynd på nivån under varning får undantas gruppvis.
 
@@ -35,7 +37,11 @@ fynd till en ändring bara om den berörda raden ändrats, och OSV-Scanners fynd
   veckokörningen.
 - Kodskanningen räknar bara fynd på ändrade rader. Ett fel som en ändring orsakar på en orörd rad slinker
   igenom och syns först på huvudgrenen.
-- En sårbarhet utan angivet allvar stoppas inte.
+- En sårbarhet utan angivet allvar stoppas inte, om paketet inte är känt som skadligt.
+- Skript, arbetsflöde, undantagsfil och byggfil hämtas från ändringen själv. En ändring kan alltså försvaga
+  sin egen spärr. Det accepteras: projektet har en utvecklare, och försvagningen syns i ändringen.
+- CodeQL:s resultatkontroll kan visa grönt innan alla språk analyserats. I det glappet vilar spärren på att
+  testsviten tar längre tid än analysen.
 - CodeQL analyserar inte ändringar från Dependabot, som bara byter versioner. Därför krävs inte att själva
   analysen körts, bara att resultatkontrollen inte är röd - en misslyckad CodeQL-körning kan alltså passera.
 - En ändring från en kopia av repot kan inte lämna in resultat och går därför inte att merga direkt. Den får

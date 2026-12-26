@@ -38,6 +38,7 @@
     <!-- Överflödiga men ofarliga nullkontroller. -->
     <Match>
         <Class name="com.example.winecellar.web.WineController"/>
+        <Method name="resolveFilter"/>
         <Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE"/>
     </Match>
 </FindBugsFilter>

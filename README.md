@@ -415,8 +415,8 @@ Utöver `mvn verify` stoppar följande, när PR:en själv för in det:
 
 | Verktyg | Gräns | Var spärren sitter |
 |---|---|---|
-| CodeQL | Höga och kritiska säkerhetsfynd | CodeQL:s resultatkontroll på PR:en |
-| OSV-Scanner | Hög eller kritisk sårbarhet (CVSS 7,0+) som basens `pom.xml` inte har | Eget steg i jobbet (`.github/osv-scanner/nya-fynd.sh`) |
+| CodeQL | Säkerhetsfynd high och critical, samt övriga larm på nivån error (GitHubs standard) | CodeQL:s resultatkontroll på PR:en |
+| OSV-Scanner | Hög eller kritisk sårbarhet (CVSS 7,0+), eller känt skadligt paket (MAL-), som basens `pom.xml` inte har | Eget steg i jobbet (`.github/osv-scanner/nya-fynd.sh`) |
 | SpotBugs | Nivån warning eller högre, på ändrade rader | GitHubs regel för kodskanningsresultat |
 
 SpotBugs-undantag ligger i `spotbugs-exclude.xml`, med motivering. Bara fynd på
