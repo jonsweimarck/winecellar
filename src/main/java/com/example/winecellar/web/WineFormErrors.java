@@ -27,7 +27,9 @@ import java.util.regex.Pattern;
 final class WineFormErrors {
 
     // HTML:s giltiga tal och datum: annat slänger webbläsaren i type=number/date.
-    private static final Pattern HTML_NUMBER = Pattern.compile("-?(\\d+|\\d*\\.\\d+)([eE][+-]?\\d+)?");
+    private static final Pattern HTML_INTEGER = Pattern.compile("-?+\\d++");
+    private static final Pattern HTML_DECIMAL = Pattern.compile("-?+\\d*+\\.\\d++");
+    private static final Pattern HTML_EXPONENT = Pattern.compile("[+-]?+\\d++");
     private static final Pattern HTML_DATE = Pattern.compile("(\\d{4,6})-(\\d\\d)-(\\d\\d)");
 
     private final Map<String, String> messages = new HashMap<>();
@@ -141,7 +143,14 @@ final class WineFormErrors {
                 return false;
             }
         }
-        return HTML_NUMBER.matcher(raw).matches() && Double.isFinite(Double.parseDouble(raw));
+        return isHtmlNumber(raw) && Double.isFinite(Double.parseDouble(raw));
+    }
+
+    private static boolean isHtmlNumber(String raw) {
+        String[] parts = raw.split("[eE]", -1);
+        return parts.length <= 2
+                && (HTML_INTEGER.matcher(parts[0]).matches() || HTML_DECIMAL.matcher(parts[0]).matches())
+                && (parts.length == 1 || HTML_EXPONENT.matcher(parts[1]).matches());
     }
 
     private static <T> T choice(java.util.function.Supplier<T> constant, String message) {
