@@ -29,8 +29,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
@@ -122,6 +127,86 @@ class MultipartLimitsIT extends SharedPostgres {
 
         assertThat(winesOf("mangataggar")).singleElement()
                 .satisfies(wine -> assertThat(wine.tags()).hasSize(60));
+    }
+
+    /**
+     * WINE-75: alla fritextfält och taggarna precis på gränsen samtidigt, med tecken som tar tre byte
+     * och ord som är så olika som möjligt (störst sökindex). Ska gå att spara, söka på, exportera och
+     * importera.
+     */
+    @Test
+    void skaSparaSökaExporteraOchImporteraVärdenPåGränsen(@TempDir Path tempDir) throws IOException {
+        Map<String, String> texts = new LinkedHashMap<>();
+        List<String> fields = List.of("region", "subregion", "grapes", "purchaseReason", "tastingNotes", "ownRating",
+                "systembolagetDescription", "munskankarnaReview", "otherReference");
+        for (int field = 0; field < fields.size(); field++) {
+            texts.put(fields.get(field), distinctWords(field, "barolo\r\n", 32_767));
+        }
+        // Taggarna i exportens cellform: 127 à 255 tecken och en på 128 blir precis 32 767.
+        List<String> tags = new ArrayList<>(IntStream.range(0, 127)
+                .mapToObj(i -> "%03d".formatted(i) + "漢".repeat(252)).toList());
+        tags.add("127" + "漢".repeat(125));
+
+        Path export = tempDir.resolve("export.xlsx");
+        try (BrowserContext context = loggedIn("pagransen")) {
+            Page page = context.newPage();
+            page.navigate(url("/wines/nytt"));
+            FormData form = FormData.create()
+                    .set("_csrf", page.locator("input[name=_csrf]").first().getAttribute("value"))
+                    .set("name", "På gränsen")
+                    .set("quantity", "1");
+            texts.forEach(form::set);
+            tags.forEach(tag -> form.append("tags", tag));
+
+            APIResponse saved = context.request().post(url("/wines"),
+                    RequestOptions.create().setMaxRedirects(0).setMultipart(form));
+            assertThat(saved.status()).isEqualTo(302);
+
+            page.navigate(url("/?search=barolo"));
+            assertThat(page.locator("#vinlista").textContent()).contains("På gränsen");
+
+            APIResponse response = context.request().get(url("/export/xlsx"));
+            assertThat(response.status()).isEqualTo(200);
+            Files.write(export, response.body());
+        }
+
+        try (BrowserContext context = loggedIn("pagransenimport")) {
+            Page page = context.newPage();
+            page.navigate(url("/import"));
+            page.locator("#fil-input").setInputFiles(export);
+            page.locator("#import-submit").click();
+            page.waitForURL("**/import");
+            page.locator("button:has-text(\"Importera\")").click();
+            page.locator("text=Importerade som nya viner: 1").waitFor();
+        }
+
+        Wine original = winesOf("pagransen").getFirst();
+        Wine imported = winesOf("pagransenimport").getFirst();
+        assertThat(original.tastingNotes()).isEqualTo(texts.get("tastingNotes"));
+        assertThat(original.tags()).containsExactlyElementsOf(tags);
+        assertThat(imported.tags()).containsExactlyElementsOf(tags);
+        assertThat(freeTexts(imported)).isEqualTo(freeTexts(original));
+    }
+
+    private static List<String> freeTexts(Wine wine) {
+        return Stream.of(wine.region(), wine.subregion(), wine.grapes(), wine.purchaseReason(), wine.tastingNotes(),
+                        wine.ownRating(), wine.systembolagetDescription(), wine.munskankarnaReview(), wine.otherReference())
+                // Radslut kan bli ett enda tecken i kalkylfilen.
+                .map(text -> text.replace("\r\n", "\n"))
+                .toList();
+    }
+
+    /** Bindestrecksord av kinesiska tecken, alla olika: det som ger störst sökindex per tecken. */
+    private static String distinctWords(int field, String start, int length) {
+        StringBuilder text = new StringBuilder(start);
+        for (int i = field * 100_000; text.length() < length; i += 2) {
+            text.append(word(i)).append('-').append(word(i + 1)).append(' ');
+        }
+        return text.substring(0, length - 1) + "x";
+    }
+
+    private static String word(int n) {
+        return String.valueOf(new char[] {(char) (0x4E00 + n / 2_000), (char) (0x4E00 + n % 2_000)});
     }
 
     /** Ett filnamn som ger en delrubrik över Tomcats standardgräns på 512 byte. */

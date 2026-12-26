@@ -1018,6 +1018,20 @@ class VinFormularIT extends SharedPostgres {
         }
     }
 
+    /** WINE-75: en för lång tagg ska gå att se och ta bort även i smal vy. */
+    @Test
+    void skaRymmaEnMycketLångTaggISmalVy() {
+        try (BrowserContext context = nyInloggadKontext(true)) {
+            Page sida = öppnaFormuläret(context);
+            sida.locator("input[name=name]").fill("Lång tagg");
+            sida.locator("#tagg-input").fill("x".repeat(300));
+            sida.locator("#tagg-lagg-till").click();
+
+            assertThat((Boolean) sida.locator(".chip-tagg").evaluate("chip => chip.getBoundingClientRect().right"
+                    + " <= chip.closest('.kort').getBoundingClientRect().right")).isTrue();
+        }
+    }
+
     private BrowserContext nyInloggadKontext() {
         return nyInloggadKontext(false);
     }

@@ -380,6 +380,67 @@ class WineRowParserTest {
         return row;
     }
 
+    @ParameterizedTest
+    @CsvSource({"2, region", "3, underregion", "4, druvor", "12, inköpsanledning", "13, tasting notes",
+            "14, eget betyg", "16, Systembolagets beskrivning", "17, Munskänkarnas bedömning", "20, annan referens"})
+    void skaHoppaÖverEnRadMedFörLångFritext(int column, String fieldName) {
+        Row row = rowWithNameAndQuantity();
+        // POI vägrar skriva mer än en Excel-cell rymmer, så cellen fylls via den delade strängens delar.
+        writeOverlongCell(row, column, "x".repeat(32_768));
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .hasMessage("Rad 2: " + fieldName + " är längre än 32 767 tecken");
+    }
+
+    @Test
+    void skaHoppaÖverEnRadMedEnFörLångTagg() {
+        Row row = rowWithNameAndQuantity();
+        writeCell(row, 11, "Favorit, " + "a".repeat(256));
+
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage("Rad 2: en tagg är längre än 255 tecken");
+    }
+
+    @Test
+    void skaHoppaÖverEnRadVarsTaggarInteRymsIExportensCellform() {
+        Row row = rowWithNameAndQuantity();
+        // Utan mellanslag efter kommatecknen ryms de i cellen, men inte så som exporten skriver dem.
+        String tags = java.util.stream.IntStream.range(0, 5_000)
+                .mapToObj(i -> String.format("t%04d", i)).collect(java.util.stream.Collectors.joining(","));
+        writeCell(row, 11, tags);
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .hasMessage("Rad 2: taggarna är tillsammans längre än 32 767 tecken");
+    }
+
+    @Test
+    void skaTaBortNulTeckenUrTextcellerOchTaggar() {
+        Row row = rowWithNameAndQuantity();
+        writeCell(row, 6, "Ba\0rolo");
+        writeCell(row, 11, "\0, Fest\0");
+        writeCell(row, 13, "\0");
+
+        Wine wine = parser.parse(row);
+
+        assertThat(wine.name()).isEqualTo("Barolo");
+        assertThat(wine.tags()).containsExactly("Fest");
+        assertThat(wine.tastingNotes()).isNull();
+    }
+
+    private Row rowWithNameAndQuantity() {
+        Row row = rowWith(sheet -> {
+        });
+        writeCell(row, 6, "Barolo");
+        writeCell(row, 10, 1);
+        return row;
+    }
+
+    /** POI skriver inte mer än en cell rymmer, men en fil från ett annat program kan innehålla det. */
+    private static void writeOverlongCell(Row row, int column, String value) {
+        var cell = ((org.apache.poi.xssf.usermodel.XSSFCell) row.createCell(column)).getCTCell();
+        cell.setT(org.openxmlformats.schemas.spreadsheetml.x2006.main.STCellType.STR);
+        cell.setV(value);
+    }
+
     private Row rowWith(java.util.function.Consumer<Sheet> preparation) {
         XSSFWorkbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet("Vin");

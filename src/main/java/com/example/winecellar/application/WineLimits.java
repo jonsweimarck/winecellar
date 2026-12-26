@@ -5,11 +5,18 @@ import java.math.BigDecimal;
 /**
  * Vilka värden ett vin får ha för att kunna sparas. Delas av Excel-importen och vinformuläret
  * (WINE-74), så att de inte kan glida isär. Text, pris och Vivino-betyg följer databasens
- * kolumner (WineEntity); antal och årgång är appens egna tak.
+ * kolumner (WineEntity); antal och årgång är appens egna tak, liksom gränserna för fritext och
+ * taggar (WINE-75).
  */
 public final class WineLimits {
 
+    /** Korta textfält och en enskild tagg, räknat i tecken (kodpunkter). */
     public static final int MAX_TEXT_LENGTH = 255;
+    /**
+     * Fritextfält, och alla taggar tillsammans i exportens cellform: det som ryms i en Excel-cell,
+     * räknat som Excel räknar, i UTF-16-enheter (en emoji är två).
+     */
+    public static final int MAX_FREE_TEXT_LENGTH = 32_767;
     public static final int MAX_QUANTITY = 100_000;
     public static final int MAX_VINTAGE = 9999;
     public static final BigDecimal MAX_VIVINO = new BigDecimal("9.9");
@@ -26,6 +33,15 @@ public final class WineLimits {
 
     public static boolean textFits(String value) {
         return value == null || value.codePointCount(0, value.length()) <= MAX_TEXT_LENGTH;
+    }
+
+    public static boolean freeTextFits(String value) {
+        return value == null || value.length() <= MAX_FREE_TEXT_LENGTH;
+    }
+
+    /** Databasen kan inte spara NUL-tecken, så de tas bort ur inmatade och importerade värden. */
+    public static String withoutNul(String value) {
+        return value == null ? null : value.replace("\0", "");
     }
 
     public static boolean quantityFits(long quantity) {

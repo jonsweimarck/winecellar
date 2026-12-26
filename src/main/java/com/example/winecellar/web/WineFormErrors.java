@@ -3,6 +3,7 @@ package com.example.winecellar.web;
 import com.example.winecellar.application.WineLimits;
 import com.example.winecellar.domain.Rating;
 import com.example.winecellar.domain.WineType;
+import com.example.winecellar.infrastructure.excel.TagListCsv;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -61,6 +62,32 @@ final class WineFormErrors {
             messages.put(field, subject + " är längre än " + WineLimits.MAX_TEXT_LENGTH + " tecken.");
         }
         return value == null || value.isBlank() ? null : value;
+    }
+
+    String freeText(String field, String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        if (!WineLimits.freeTextFits(value)) {
+            messages.put(field, "Texten är längre än 32 767 tecken.");
+        }
+        return value;
+    }
+
+    Set<String> tags(Set<String> tags) {
+        tags.stream().filter(tag -> !WineLimits.textFits(tag)).findFirst().ifPresentOrElse(
+                tag -> messages.put("tags", "Taggen ”" + beginning(tag) + "…” är längre än "
+                        + WineLimits.MAX_TEXT_LENGTH + " tecken."),
+                () -> {
+                    if (!WineLimits.freeTextFits(TagListCsv.format(tags))) {
+                        messages.put("tags", "Taggarna är tillsammans längre än 32 767 tecken.");
+                    }
+                });
+        return tags;
+    }
+
+    private static String beginning(String tag) {
+        return tag.substring(0, tag.offsetByCodePoints(0, 20));
     }
 
     WineType wineType(String value) {

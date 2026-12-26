@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -115,26 +116,26 @@ public final class WineRowParser {
         return Wine.builder()
                 .wineType(wineTypeText == null ? null : wineTypeFromSwedish(wineTypeText, row.getRowNum() + 1))
                 .country(shortText(row, COL_COUNTRY, "land"))
-                .region(text(row, COL_REGION))
-                .subregion(text(row, COL_SUBREGION))
-                .grapes(text(row, COL_GRAPES))
+                .region(freeText(row, COL_REGION, "region"))
+                .subregion(freeText(row, COL_SUBREGION, "underregion"))
+                .grapes(freeText(row, COL_GRAPES, "druvor"))
                 .producer(shortText(row, COL_PRODUCER, "producent"))
                 .name(name)
                 .vintage(vintage(row))
                 .purchaseDate(date(row, COL_PURCHASE_DATE))
                 .price(price(row, COL_PRICE))
                 .quantity(quantity)
-                .tags(TagListCsv.parse(text(row, COL_TAGS)))
-                .purchaseReason(text(row, COL_PURCHASE_REASON))
-                .tastingNotes(text(row, COL_TASTING_NOTES))
-                .ownRating(text(row, COL_OWN_RATING))
+                .tags(tags(row))
+                .purchaseReason(freeText(row, COL_PURCHASE_REASON, "inköpsanledning"))
+                .tastingNotes(freeText(row, COL_TASTING_NOTES, "tasting notes"))
+                .ownRating(freeText(row, COL_OWN_RATING, "eget betyg"))
                 .systembolagetProductNumber(shortText(row, COL_SYSTEMBOLAGET_PRODUCT_NUMBER,
                         "Systembolagets produktnummer"))
-                .systembolagetDescription(text(row, COL_SYSTEMBOLAGET))
-                .munskankarnaReview(text(row, COL_MUNSKANKARNA_REVIEW))
+                .systembolagetDescription(freeText(row, COL_SYSTEMBOLAGET, "Systembolagets beskrivning"))
+                .munskankarnaReview(freeText(row, COL_MUNSKANKARNA_REVIEW, "Munskänkarnas bedömning"))
                 .munskankarnaRating(rating(row, COL_MUNSKANKARNA_RATING, row.getRowNum() + 1, "munskänkarna-betyg"))
                 .vivinoRating(vivino(row))
-                .otherReference(text(row, COL_OTHER_REFERENCE))
+                .otherReference(freeText(row, COL_OTHER_REFERENCE, "annan referens"))
                 .location(shortText(row, COL_LOCATION, "plats"))
                 .build();
     }
@@ -263,12 +264,36 @@ public final class WineRowParser {
         return value;
     }
 
+    private String freeText(Row row, int col, String fieldName) {
+        String value = text(row, col);
+        if (!WineLimits.freeTextFits(value)) {
+            throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1) + ": " + fieldName
+                    + " är längre än 32 767 tecken");
+        }
+        return value;
+    }
+
+    private Set<String> tags(Row row) {
+        // Wine slår ihop taggar som bara skiljer i versaler - kontrollera det som faktiskt sparas.
+        Set<String> tags = Wine.builder().tags(TagListCsv.parse(text(row, COL_TAGS))).build().tags();
+        if (!tags.stream().allMatch(WineLimits::textFits)) {
+            throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1) + ": en tagg är längre än "
+                    + WineLimits.MAX_TEXT_LENGTH + " tecken");
+        }
+        // Cellen kan vara kortare än så som exporten skriver den, med mellanslag efter varje komma.
+        if (!WineLimits.freeTextFits(TagListCsv.format(tags))) {
+            throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1)
+                    + ": taggarna är tillsammans längre än 32 767 tecken");
+        }
+        return tags;
+    }
+
     private String text(Row row, int col) {
         Cell cell = row.getCell(col);
         if (cell == null) {
             return null;
         }
-        String value = dataFormatter.formatCellValue(cell).trim();
+        String value = WineLimits.withoutNul(dataFormatter.formatCellValue(cell)).trim();
         return value.isEmpty() ? null : value;
     }
 

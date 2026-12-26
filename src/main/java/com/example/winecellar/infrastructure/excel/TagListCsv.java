@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
  * ett mellanslag efter varje separerande kommatecken, av läsbarhet i
  * kalkylarket).
  */
-final class TagListCsv {
+public final class TagListCsv {
 
     private TagListCsv() {
     }
@@ -27,7 +27,7 @@ final class TagListCsv {
      * `null` för en tom tagglista - samma konvention som övriga
      * `WineRowWriter`-fält (cellen lämnas helt tom, inte en tom sträng).
      */
-    static String format(Set<String> tags) {
+    public static String format(Set<String> tags) {
         if (tags == null || tags.isEmpty()) {
             return null;
         }

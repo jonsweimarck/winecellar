@@ -38,7 +38,10 @@ mellan tillägg (`GET/POST /wines/nytt`) och redigering (`GET/POST
 form-data` med en valfri bildfil. Startsidan (`/`) visar bara listan.
 Går ett värde inte att spara (för lång text, för stort tal, inget tal eller ogiltigt datum) visas
 formuläret igen med ett fel per fält och allt ifyllt kvar, utom en vald bildfil som får väljas om.
-Inget sparas.
+Inget sparas. Fritextfälten (region, underregion, druvor, inköpsanledning, tasting notes, eget betyg,
+Systembolagets beskrivning, Munskänkarnas bedömning, annan referens) rymmer högst 32 767 tecken,
+en tagg högst 255 och alla taggar tillsammans högst 32 767 - det som ryms i en Excel-cell, räknat
+som Excel räknar (en emoji är två). NUL-tecken tas bort utan besked.
 
 Vid tillägg går det att fotografera en etikett i stället för att skriva
 in fälten för hand - `POST /wines/tolka-etikett` skickar bilden till
@@ -486,6 +489,8 @@ Detsamma gäller en rad vars värde inte går att spara: text över 255 tecken i
 land, plats eller Systembolagets produktnummer, pris från 100 000 000, Vivino-betyg från 10,
 fler än 100 000 flaskor eller årgång över 9999. Samma gränser gäller vinformuläret
 (`application/WineLimits`).
+Samma sak för en rad med fritext eller en tagg över gränserna ovan (se Arkitektur); taggarna räknas
+så som exporten skriver dem, med komma och mellanslag mellan varje.
 En bild vars filnamn är längre än 255 byte hoppas över.
 
 **Taggar (kolumn L)** är en kommaseparerad lista - flera taggar
