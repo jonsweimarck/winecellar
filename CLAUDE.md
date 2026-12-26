@@ -1286,9 +1286,9 @@ i `infrastructure/excel/`.
   instrument all classes" lokalt, lås tillfälligt `mockito.version`/
   `byte-buddy.version` till nyare än Spring Boots BOM. Sedan Spring Boot 4.1.4
   (WINE-70) finns inga sådana låsningar kvar - BOM:ens versioner räcker.
-- **Spring Boot 4 (WINE-70) - fällor att minnas:** (1) `poi-ooxml` drar in ett äldre
-  `commons-compress` än Testcontainers 2 vill ha, så `commons-lang3` är ett explicit
-  test-beroende; försvinner det faller alla IT på `NoClassDefFoundError`. (2) Spring
+- **Spring Boot 4 (WINE-70) - fällor att minnas:** (1) Testcontainers 2 behöver
+  `commons-lang3`, som följer med `commons-compress` 1.28 via `poi-ooxml`; dras
+  `commons-compress` ner till en äldre version faller alla IT på `NoClassDefFoundError`. (2) Spring
   Security 7 svarar med en RELATIV `Location: /login`; i drift gör
   `ForwardedHeaderFilter` den absolut igen, men i `@WebMvcTest` syns den relativa.
   (3) `TestRestTemplate` följer omdirigeringar även efter POST - använd
