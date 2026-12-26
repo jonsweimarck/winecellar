@@ -2517,6 +2517,74 @@ class WineControllerTest {
             verify(wineService, never()).save(any());
         }
 
+        @Test
+        @DisplayName("ska behålla fältets vanliga typ när webbläsaren kan visa råvärdet")
+        void skaBehållaFälttypenNärRåvärdetKanVisas() throws Exception {
+            String html = mockMvc.perform(post("/wines")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", "Barolo")
+                            .param("price", "100000000")
+                            .param("vivinoRating", "10")
+                            .param("quantity", "100001")
+                            .param("vintage", "10000")
+                            .param("purchaseDate", "20000-01-01"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            for (String name : new String[] {"price", "vivinoRating", "quantity", "vintage"}) {
+                assertThat(inputTag(html, name)).contains("type=\"number\"").contains("inputmode=");
+            }
+            assertThat(inputTag(html, "quantity")).contains("min=\"0\"").contains("value=\"100001\"");
+            assertThat(inputTag(html, "purchaseDate")).contains("type=\"date\"");
+            assertThat(html).contains("Ange ett giltigt datum (ÅÅÅÅ-MM-DD)");
+        }
+
+        @Test
+        @DisplayName("ska godta decimalkomma för pris och Vivino-betyg")
+        void skaGodtaDecimalkomma() throws Exception {
+            mockMvc.perform(post("/wines")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", "Barolo")
+                            .param("quantity", "1")
+                            .param("price", "249,50")
+                            .param("vivinoRating", "4,1")
+                            .param("confirmAdd", "true"))
+                    .andExpect(redirectedUrl("/"));
+
+            var saved = org.mockito.ArgumentCaptor.forClass(Wine.class);
+            verify(wineService).save(saved.capture());
+            assertThat(saved.getValue().price()).isEqualByComparingTo("249.50");
+            assertThat(saved.getValue().vivinoRating()).isEqualByComparingTo("4.1");
+        }
+
+        @Test
+        @DisplayName("ska inte spara negativa värden som formuläret annars spärrar med min=0")
+        void skaAvvisaNegativaVärden() throws Exception {
+            String html = mockMvc.perform(post("/wines")
+                            .with(user("testperson")).with(csrf())
+                            .param("name", "Barolo")
+                            .param("quantity", "-5")
+                            .param("price", "-50")
+                            .param("vivinoRating", "-1"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(html)
+                    .contains("Antalet kan inte vara negativt")
+                    .contains("Priset kan inte vara negativt")
+                    .contains("Vivino-betyget kan inte vara negativt");
+            verify(wineService, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("ska ha samma högsta Vivino-betyg i fältet som på servern")
+        void skaHaSammaVivinoTakIFältet() throws Exception {
+            String html = mockMvc.perform(get("/wines/nytt").with(user("testperson")))
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(inputTag(html, "vivinoRating")).contains("max=\"9.9\"").contains("min=\"0\"");
+        }
+
         private String inputTag(String html, String name) {
             var matcher = java.util.regex.Pattern.compile("<input[^>]*name=\"" + name + "\"[^>]*>").matcher(html);
             assertThat(matcher.find()).as("input " + name).isTrue();

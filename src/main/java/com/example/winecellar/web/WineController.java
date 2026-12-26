@@ -8,6 +8,7 @@ import com.example.winecellar.application.SearchCriteria;
 import com.example.winecellar.application.SortDirection;
 import com.example.winecellar.application.SortField;
 import com.example.winecellar.application.UserRepository;
+import com.example.winecellar.application.WineLimits;
 import com.example.winecellar.application.WineService;
 import com.example.winecellar.domain.Rating;
 import com.example.winecellar.domain.User;
@@ -24,6 +25,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -36,6 +38,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -59,6 +62,12 @@ public class WineController {
         this.wineService = wineService;
         this.labelInterpretationService = labelInterpretationService;
         this.userRepository = userRepository;
+    }
+
+    /** Vinformulärets max för Vivino-betyget, samma gräns som servern och importen. */
+    @ModelAttribute("maxVivino")
+    BigDecimal maxVivino() {
+        return WineLimits.MAX_VIVINO;
     }
 
     /**
@@ -624,6 +633,7 @@ public class WineController {
         model.addAttribute("savedName", savedName);
         model.addAttribute("fieldErrors", errors.messages());
         model.addAttribute("rawValues", errors.rawValues());
+        model.addAttribute("textFields", errors.textFields());
         model.addAttribute("imageMustBeReselected", image != null && !image.isEmpty());
         model.addAttribute("ratings", Rating.values());
         model.addAttribute("ownRatingFromScale", currentOwnRatingFromScale(authentication));

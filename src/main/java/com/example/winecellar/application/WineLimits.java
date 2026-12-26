@@ -12,13 +12,14 @@ public final class WineLimits {
     public static final int MAX_TEXT_LENGTH = 255;
     public static final int MAX_QUANTITY = 100_000;
     public static final int MAX_VINTAGE = 9999;
+    public static final BigDecimal MAX_VIVINO = new BigDecimal("9.9");
     /** Årtal i inköpsdatumet: 1 till 9999. */
     public static final int MIN_YEAR = 1;
     public static final int MAX_YEAR = 9999;
 
     // Halva sista decimalen under kolumnens tak: större värden avrundas upp till taket och ryms inte.
     private static final BigDecimal PRICE_LIMIT = new BigDecimal("99999999.995");
-    private static final BigDecimal VIVINO_LIMIT = new BigDecimal("9.95");
+    private static final BigDecimal VIVINO_LIMIT = MAX_VIVINO.add(new BigDecimal("0.05"));
 
     private WineLimits() {
     }

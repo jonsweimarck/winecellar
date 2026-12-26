@@ -6,12 +6,17 @@ import com.example.winecellar.domain.WineType;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.LongPredicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Tolkar vinformulärets råa fält och samlar ett felmeddelande per fält som inte går att spara
@@ -21,8 +26,13 @@ import java.util.function.LongPredicate;
  */
 final class WineFormErrors {
 
+    // HTML:s giltiga tal och datum: annat slänger webbläsaren i type=number/date.
+    private static final Pattern HTML_NUMBER = Pattern.compile("-?(\\d+|\\d*\\.\\d+)([eE][+-]?\\d+)?");
+    private static final Pattern HTML_DATE = Pattern.compile("(\\d{4,6})-(\\d\\d)-(\\d\\d)");
+
     private final Map<String, String> messages = new HashMap<>();
     private final Map<String, String> rawValues = new HashMap<>();
+    private final Set<String> textFields = new HashSet<>();
 
     boolean isEmpty() {
         return messages.isEmpty();
@@ -36,6 +46,11 @@ final class WineFormErrors {
     /** Fältnamn -> inskickat värde, för fält vars värde inte kunde läggas i utkastet. */
     Map<String, String> rawValues() {
         return rawValues;
+    }
+
+    /** Tal- och datumfält vars råvärde bara går att visa om fältet görs till ett textfält. */
+    Set<String> textFields() {
+        return textFields;
     }
 
     /** `subject` inleder meddelandet, t.ex. "Namnet". */
@@ -60,8 +75,8 @@ final class WineFormErrors {
     }
 
     Integer quantity(String value) {
-        return parse("quantity", value, raw -> integer(raw, WineLimits::quantityFits,
-                "Antalet måste vara ett heltal.", "Antalet är för stort (högst 100 000)."));
+        return parse("quantity", value, raw -> notNegative(integer(raw, WineLimits::quantityFits,
+                "Antalet måste vara ett heltal.", "Antalet är för stort (högst 100 000)."), "Antalet kan inte vara negativt."));
     }
 
     LocalDate purchaseDate(String value) {
@@ -74,18 +89,18 @@ final class WineFormErrors {
             } catch (DateTimeParseException e) {
                 // samma besked som för ett årtal utanför gränserna
             }
-            throw new InvalidValue("Ange ett giltigt datum.");
+            throw new InvalidValue("Ange ett giltigt datum (ÅÅÅÅ-MM-DD).");
         });
     }
 
     BigDecimal price(String value) {
-        return parse("price", value, raw -> decimal(raw, WineLimits::priceFits,
-                "Priset måste vara ett tal.", "Priset är för stort (högst 99 999 999,99)."));
+        return parse("price", value, raw -> notNegative(decimal(raw, WineLimits::priceFits,
+                "Priset måste vara ett tal.", "Priset är för stort (högst 99 999 999,99)."), "Priset kan inte vara negativt."));
     }
 
     BigDecimal vivinoRating(String value) {
-        return parse("vivinoRating", value, raw -> decimal(raw, WineLimits::vivinoFits,
-                "Vivino-betyget måste vara ett tal.", "Vivino-betyget är för stort (högst 9,9)."));
+        return parse("vivinoRating", value, raw -> notNegative(decimal(raw, WineLimits::vivinoFits,
+                "Vivino-betyget måste vara ett tal.", "Vivino-betyget är för stort (högst 9,9)."), "Vivino-betyget kan inte vara negativt."));
     }
 
     private <T> T parse(String field, String value, Function<String, T> parser) {
@@ -97,8 +112,36 @@ final class WineFormErrors {
         } catch (InvalidValue e) {
             messages.put(field, e.getMessage());
             rawValues.put(field, value);
+            if (!browserCanShow(field, value)) {
+                textFields.add(field);
+            }
             return null;
         }
+    }
+
+    // Samma spärr som fältens min="0", som inte gäller när fältet har blivit ett textfält.
+    private static <T extends Number> T notNegative(T number, String message) {
+        if (number.doubleValue() < 0) {
+            throw new InvalidValue(message);
+        }
+        return number;
+    }
+
+    private static boolean browserCanShow(String field, String raw) {
+        if ("purchaseDate".equals(field)) {
+            Matcher date = HTML_DATE.matcher(raw);
+            if (!date.matches()) {
+                return false;
+            }
+            try {
+                int year = LocalDate.of(Integer.parseInt(date.group(1)), Integer.parseInt(date.group(2)),
+                        Integer.parseInt(date.group(3))).getYear();
+                return year >= 1 && year <= 275_760;
+            } catch (DateTimeException e) {
+                return false;
+            }
+        }
+        return HTML_NUMBER.matcher(raw).matches() && Double.isFinite(Double.parseDouble(raw));
     }
 
     private static <T> T choice(java.util.function.Supplier<T> constant, String message) {
@@ -127,7 +170,7 @@ final class WineFormErrors {
             String raw, java.util.function.Predicate<BigDecimal> fits, String notANumber, String tooLarge) {
         BigDecimal number;
         try {
-            number = new BigDecimal(raw);
+            number = new BigDecimal(raw.replace(',', '.'));
         } catch (NumberFormatException e) {
             throw new InvalidValue(notANumber);
         }

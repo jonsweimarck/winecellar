@@ -264,12 +264,12 @@
             </label>
             <div class="faltrad">
                 <label class="falt"><span>Årgång</span>
-                    <input type="number" th:type="${rawValues?.containsKey('vintage')} ? 'text' : 'number'" name="vintage" th:value="${rawValues?.containsKey('vintage')} ? ${rawValues['vintage']} : ${wine.vintage}" th:attr="aria-invalid=${fieldErrors?.containsKey('vintage')}"
+                    <input type="number" th:type="${textFields?.contains('vintage')} ? 'text' : 'number'" name="vintage" inputmode="numeric" th:value="${rawValues?.containsKey('vintage')} ? ${rawValues['vintage']} : ${wine.vintage}" th:attr="aria-invalid=${fieldErrors?.containsKey('vintage')}"
                            th:classappend="${interpretedFields != null and interpretedFields.contains('vintage')} ? 'tolkat-falt'">
                     <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('vintage')})}"></span>
                 </label>
                 <label class="falt"><span>Antal flaskor <em class="obligatoriskt" aria-hidden="true">Obligatoriskt</em></span>
-                    <input type="number" th:type="${rawValues?.containsKey('quantity')} ? 'text' : 'number'" name="quantity" min="0" th:value="${rawValues?.containsKey('quantity')} ? ${rawValues['quantity']} : ${wine.quantity}" th:attr="aria-invalid=${fieldErrors?.containsKey('quantity')}" required>
+                    <input type="number" th:type="${textFields?.contains('quantity')} ? 'text' : 'number'" name="quantity" inputmode="numeric" min="0" th:value="${rawValues?.containsKey('quantity')} ? ${rawValues['quantity']} : ${wine.quantity}" th:attr="aria-invalid=${fieldErrors?.containsKey('quantity')}" required>
                     <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('quantity')})}"></span>
                 </label>
             </div>
@@ -338,11 +338,11 @@
         <div class="kort">
             <div class="faltrad">
                 <label class="falt"><span>Inköpsdatum</span>
-                    <input type="date" th:type="${rawValues?.containsKey('purchaseDate')} ? 'text' : 'date'" name="purchaseDate" th:value="${rawValues?.containsKey('purchaseDate')} ? ${rawValues['purchaseDate']} : ${wine.purchaseDate}" th:attr="aria-invalid=${fieldErrors?.containsKey('purchaseDate')}">
+                    <input type="date" th:type="${textFields?.contains('purchaseDate')} ? 'text' : 'date'" name="purchaseDate" th:value="${rawValues?.containsKey('purchaseDate')} ? ${rawValues['purchaseDate']} : ${wine.purchaseDate}" th:attr="aria-invalid=${fieldErrors?.containsKey('purchaseDate')}">
                     <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('purchaseDate')})}"></span>
                 </label>
                 <label class="falt"><span>Pris</span>
-                    <input type="number" th:type="${rawValues?.containsKey('price')} ? 'text' : 'number'" step="0.01" min="0" name="price" th:value="${rawValues?.containsKey('price')} ? ${rawValues['price']} : ${wine.price}" th:attr="aria-invalid=${fieldErrors?.containsKey('price')}">
+                    <input type="number" th:type="${textFields?.contains('price')} ? 'text' : 'number'" step="0.01" min="0" name="price" inputmode="decimal" th:value="${rawValues?.containsKey('price')} ? ${rawValues['price']} : ${wine.price}" th:attr="aria-invalid=${fieldErrors?.containsKey('price')}">
                     <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('price')})}"></span>
                 </label>
             </div>
@@ -399,7 +399,7 @@
                     <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('systembolagetProductNumber')})}"></span>
                 </label>
                 <label class="falt"><span>Vivino-betyg</span>
-                    <input type="number" th:type="${rawValues?.containsKey('vivinoRating')} ? 'text' : 'number'" step="0.1" min="0" max="5" name="vivinoRating" th:value="${rawValues?.containsKey('vivinoRating')} ? ${rawValues['vivinoRating']} : ${wine.vivinoRating}" th:attr="aria-invalid=${fieldErrors?.containsKey('vivinoRating')}">
+                    <input type="number" th:type="${textFields?.contains('vivinoRating')} ? 'text' : 'number'" step="0.1" min="0" th:max="${maxVivino}" name="vivinoRating" inputmode="decimal" th:value="${rawValues?.containsKey('vivinoRating')} ? ${rawValues['vivinoRating']} : ${wine.vivinoRating}" th:attr="aria-invalid=${fieldErrors?.containsKey('vivinoRating')}">
                     <span th:replace="~{fragments/faltfel :: faltfel(${fieldErrors?.get('vivinoRating')})}"></span>
                 </label>
             </div>
