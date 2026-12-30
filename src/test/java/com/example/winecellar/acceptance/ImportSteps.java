@@ -135,6 +135,16 @@ public class ImportSteps {
         });
     }
 
+    @När("jag förhandsgranskar en importfil med talet {int} i en inköpsdatumcell med klockslagsformatet {string}")
+    public void jagFörhandsgranskarEttKlockslagsformateratTal(int value, String format) throws IOException {
+        previewRow((workbook, cell) -> {
+            cell.setCellValue(value);
+            CellStyle style = workbook.createCellStyle();
+            style.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat(format));
+            cell.setCellStyle(style);
+        });
+    }
+
     @När("jag förhandsgranskar en importfil med datumet {string} i en datumformaterad inköpsdatumcell")
     public void jagFörhandsgranskarEttDatum(String date) throws IOException {
         previewRow((workbook, cell) -> {

@@ -8,6 +8,7 @@ import com.example.winecellar.domain.User.UserId;
 import com.example.winecellar.domain.Wine;
 import com.example.winecellar.domain.Wine.WineId;
 import com.example.winecellar.domain.WineType;
+import com.example.winecellar.infrastructure.excel.WineRowParser;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -23,6 +24,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -150,6 +152,24 @@ class ExportControllerTest {
             assertThat(second.getCell(6).getStringCellValue()).isEqualTo("Chablis");
 
             assertThat(sheet.getRow(3)).isNull();
+        }
+    }
+
+    /** WINE-79: importen kräver ett datumformat, så exportens egen fil måste gå att tolka. */
+    @Test
+    void skaExporteraEttInköpsdatumSomImportenKanTolka() throws Exception {
+        LocalDate purchaseDate = LocalDate.of(2024, 3, 15);
+        when(wineService.listWines(MIN_ANVÄNDARE_ID))
+                .thenReturn(List.of(BAROLO.toBuilder().purchaseDate(purchaseDate).build()));
+
+        MvcResult result = mockMvc.perform(get("/export/xlsx").with(user("testperson")))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        byte[] xlsx = result.getResponse().getContentAsByteArray();
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(xlsx))) {
+            assertThat(new WineRowParser().parse(workbook.getSheet("Vin").getRow(1)).purchaseDate())
+                    .isEqualTo(purchaseDate);
         }
     }
 

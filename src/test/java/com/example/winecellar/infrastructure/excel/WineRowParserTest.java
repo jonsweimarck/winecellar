@@ -5,18 +5,27 @@ import com.example.winecellar.domain.Wine;
 import com.example.winecellar.domain.WineType;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.FormulaError;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -473,9 +482,105 @@ class WineRowParserTest {
     @Test
     void skaTolkaFormelMedTomTextSomSaknatDatum() {
         Row row = minimalRow();
-        formulaCell(row, "\"\"").setCellValue("");
+        Cell cell = formulaCell(row, "\"\"");
+        cell.setCellValue("");
+        assertThat(cell.getCellType()).isEqualTo(CellType.FORMULA);
 
         assertThat(parser.parse(row).purchaseDate()).isNull();
+    }
+
+    /** Inbyggda format: 14-17 och 22 visar datum. */
+    @ParameterizedTest
+    @ValueSource(shorts = {14, 15, 16, 17, 22})
+    void skaGodtaInbyggtDatumformat(short format) {
+        Row row = minimalRow();
+        writeCell(row, 8, 45366);
+        format(row.getCell(8), format);
+
+        assertThat(parser.parse(row).purchaseDate()).isEqualTo(LocalDate.of(2024, 3, 15));
+    }
+
+    /** Inbyggda format: 18-21 och 45-47 visar bara klockslag eller tid. */
+    @ParameterizedTest
+    @ValueSource(shorts = {18, 19, 20, 21, 45, 46, 47})
+    void skaAvvisaInbyggtTidsformat(short format) {
+        Row row = minimalRow();
+        writeCell(row, 8, 2024);
+        format(row.getCell(8), format);
+
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"yyyy-mm-dd", "yyyy", "mmm-yy", "d-mmm", "YYYY-MM-DD", "[$-41D]d mmmm yyyy;@"})
+    void skaGodtaEgetDatumformat(String format) {
+        Row row = minimalRow();
+        writeCell(row, 8, 45366);
+        format(row.getCell(8), format);
+
+        assertThat(parser.parse(row).purchaseDate()).isEqualTo(LocalDate.of(2024, 3, 15));
+    }
+
+    /** Ett y eller d i hakparentes, citerad text eller efter ett escape-tecken räknas inte. */
+    @ParameterizedTest
+    @ValueSource(strings = {"h:mm", "mm:ss", "[h]:mm", "h:mm AM/PM", "[$-F400]h:mm:ss AM/PM", "[Red]h:mm",
+            "h:mm \"dygn\"", "h:mm \\d", "h:mm_d", "h:mm*y"})
+    void skaAvvisaEgetTidsformat(String format) {
+        Row row = minimalRow();
+        writeCell(row, 8, 2024);
+        format(row.getCell(8), format);
+
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+    }
+
+    @Test
+    void skaGodtaNollI1904Systemet() {
+        Row row = minimalRow();
+        ((XSSFWorkbook) row.getSheet().getWorkbook()).getCTWorkbook().getWorkbookPr().setDate1904(true);
+        writeCell(row, 8, 0);
+        formatAsDate(row.getCell(8));
+
+        assertThat(parser.parse(row).purchaseDate()).isEqualTo(LocalDate.of(1904, 1, 1));
+    }
+
+    @Test
+    void skaAvvisaCellUtanStil() throws IOException {
+        Row original = minimalRow();
+        writeCell(original, 8, 45366);
+        try (XSSFWorkbook workbook = withEmptyStylesheet(original.getSheet().getWorkbook())) {
+            Row row = workbook.getSheet("Vin").getRow(1);
+            assertThat(row.getCell(8).getCellStyle()).isNull();
+
+            assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+        }
+    }
+
+    /** Samma arbetsbok med en tom styles.xml, som i en fil skriven av ett annat program. */
+    private static XSSFWorkbook withEmptyStylesheet(Workbook workbook) throws IOException {
+        ByteArrayOutputStream original = new ByteArrayOutputStream();
+        workbook.write(original);
+        ByteArrayOutputStream rewritten = new ByteArrayOutputStream();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(original.toByteArray()));
+                ZipOutputStream out = new ZipOutputStream(rewritten)) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                out.putNextEntry(new ZipEntry(entry.getName()));
+                out.write(entry.getName().equals("xl/styles.xml")
+                        ? "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>"
+                                .getBytes(StandardCharsets.UTF_8)
+                        : in.readAllBytes());
+            }
+        }
+        return new XSSFWorkbook(new ByteArrayInputStream(rewritten.toByteArray()));
+    }
+
+    private static void format(Cell cell, short format) {
+        CellStyle style = cell.getSheet().getWorkbook().createCellStyle();
+        style.setDataFormat(format);
+        cell.setCellStyle(style);
+    }
+
+    private static void format(Cell cell, String format) {
+        format(cell, cell.getSheet().getWorkbook().createDataFormat().getFormat(format));
     }
 
     @Test

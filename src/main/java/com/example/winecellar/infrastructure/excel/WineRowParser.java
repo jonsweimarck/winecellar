@@ -97,6 +97,11 @@ public final class WineRowParser {
 
     private static final Pattern LEADING_NUMBER = Pattern.compile("([0-9]+[.,]?[0-9]*)");
 
+    /** Delar av ett talformat som inte styr vad som visas: [block], "text", \x, _x och *x. */
+    private static final Pattern FORMAT_LITERALS = Pattern.compile("\\[[^\\]]*\\]|\"[^\"]*\"|[\\\\_*].");
+
+    private static final Pattern YEAR_OR_DAY = Pattern.compile("[yYdD]");
+
     private final DataFormatter dataFormatter = new DataFormatter(Locale.of("sv", "SE"));
 
     /**
@@ -225,10 +230,10 @@ public final class WineRowParser {
             throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1) + ": inköpsdatumet är inte ett datum - "
                     + "formatera cellen som datum och skriv in datumet igen, eller lämna cellen tom");
         }
-        // Värden under 1 ligger före Excels första dag (0 blir annars 1899-12-31). POI ger null
-        // för tal efter 31 december 9999.
-        LocalDateTime dateTime = cell.getNumericCellValue() < 1 ? null : cell.getLocalDateTimeCellValue();
-        if (dateTime == null || !WineLimits.purchaseDateFits(dateTime.toLocalDate())) {
+        // POI ger null för negativa tal. I 1900-systemet ger tal under 1 datum i 1899, medan 0 i
+        // 1904-systemet är 1904-01-01.
+        LocalDateTime dateTime = cell.getLocalDateTimeCellValue();
+        if (dateTime == null || dateTime.getYear() < 1900 || !WineLimits.purchaseDateFits(dateTime.toLocalDate())) {
             throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1)
                     + ": inköpsdatumet är inget giltigt datum - skriv in ett datum mellan 1900-01-01 och "
                     + WineLimits.MAX_YEAR + "-12-31");
@@ -236,10 +241,19 @@ public final class WineRowParser {
         return dateTime.toLocalDate();
     }
 
-    /** Bara formatet - DateUtil.isCellDateFormatted svarar nej även för ett negativt värde. */
+    /**
+     * Bara formatet - DateUtil.isCellDateFormatted svarar nej även för ett negativt värde. POI
+     * räknar även rena klockslag som datumformat, så formatet måste dessutom visa år eller dag.
+     * Stilen kan saknas i filer som skrivits av andra program.
+     */
     private static boolean hasDateFormat(Cell cell) {
         CellStyle style = cell.getCellStyle();
-        return DateUtil.isADateFormat(style.getDataFormat(), style.getDataFormatString());
+        if (style == null) {
+            return false;
+        }
+        String format = style.getDataFormatString();
+        return format != null && DateUtil.isADateFormat(style.getDataFormat(), format)
+                && YEAR_OR_DAY.matcher(FORMAT_LITERALS.matcher(format).replaceAll("")).find();
     }
 
     private Integer quantity(Row row) {

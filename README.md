@@ -520,7 +520,8 @@ En bild vars filnamn är längre än 255 byte hoppas över.
 **Inköpsdatum (kolumn I)** ska vara en cell formaterad som datum, eller tom. Allt annat hoppas
 över som radfel: ett tal utan datumformat (t.ex. årtalet `2024` eller `20240315`), text (även
 `2024-03-15` skrivet som text) och en datumformaterad cell vars värde inte är ett datum (t.ex.
-`0`). Formatera cellen som datum i Excel och skriv in datumet igen. En formel bedöms efter sitt
+`0`). Formatet måste visa år eller dag, så en cell formaterad som klockslag (t.ex. `tt:mm`) räknas
+inte. Formatera cellen som datum i Excel och skriv in datumet igen. En formel bedöms efter sitt
 beräknade värde. Excel kan inte lagra datum före 1900 som datum, så ett vin med ett sådant
 inköpsdatum (möjligt att ange i vinformuläret) går inte att importera igen efter export.
 

@@ -38,6 +38,11 @@ Egenskap: Import av Excel-fil
     Så ska rad 2 rapporteras med att inköpsdatumet inte är ett datum
     Och antalet nya viner i förhandsgranskningen ska vara 0
 
+  Scenario: Ett tal i en cell formaterad som klockslag rapporteras som fel
+    När jag förhandsgranskar en importfil med talet 2024 i en inköpsdatumcell med klockslagsformatet "h:mm"
+    Så ska rad 2 rapporteras med att inköpsdatumet inte är ett datum
+    Och antalet nya viner i förhandsgranskningen ska vara 0
+
   Scenario: Talet noll i en datumformaterad cell rapporteras som fel
     När jag förhandsgranskar en importfil med det datumformaterade talet 0 som inköpsdatum
     Så ska rad 2 rapporteras med att inköpsdatumet inte är ett giltigt datum
