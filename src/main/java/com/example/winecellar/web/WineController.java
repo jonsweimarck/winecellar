@@ -24,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.InitBinder;
@@ -79,7 +80,7 @@ public class WineController {
         return WineLimits.MAX_TAGS;
     }
 
-    /** WINE-75: NUL tas bort ur inskickade textvärden. Taggarna binds förbi editorn, se normalizeTags. */
+    /** WINE-75: NUL tas bort ur inskickade textvärden. Taggarna läses förbi editorn, se normalizeTags. */
     @InitBinder
     void removeNul(WebDataBinder binder) {
         binder.registerCustomEditor(String.class, new PropertyEditorSupport() {
@@ -586,7 +587,7 @@ public class WineController {
             @RequestParam(required = false) String vivinoRating,
             @RequestParam(required = false) String otherReference,
             @RequestParam(required = false) String location,
-            @RequestParam(required = false) Set<String> tags,
+            @RequestParam MultiValueMap<String, String> form,
             @RequestParam(value = "bild", required = false) MultipartFile image,
             @RequestParam(required = false) String confirmAdd,
             Model model, Authentication authentication, RedirectAttributes redirectAttributes
@@ -597,7 +598,7 @@ public class WineController {
                 name, wineType, producer, country, region, subregion, grapes, vintage,
                 purchaseDate, price, quantity, purchaseReason, tastingNotes, ownRating,
                 systembolagetProductNumber, systembolagetDescription, munskankarnaReview,
-                munskankarnaRating, vivinoRating, otherReference, location, tags
+                munskankarnaRating, vivinoRating, otherReference, location, form.get("tags")
         );
         if (!errors.isEmpty()) {
             return renderInvalidForm(model, builder.owner(owner).build(), null, errors, image, owner, authentication);
@@ -745,7 +746,7 @@ public class WineController {
             @RequestParam(required = false) String vivinoRating,
             @RequestParam(required = false) String otherReference,
             @RequestParam(required = false) String location,
-            @RequestParam(required = false) Set<String> tags,
+            @RequestParam MultiValueMap<String, String> form,
             @RequestParam(value = "bild", required = false) MultipartFile image,
             Model model, Authentication authentication, RedirectAttributes redirectAttributes
     ) throws IOException {
@@ -757,7 +758,7 @@ public class WineController {
                 name, wineType, producer, country, region, subregion, grapes, vintage,
                 purchaseDate, price, quantity, purchaseReason, tastingNotes, ownRating,
                 systembolagetProductNumber, systembolagetDescription, munskankarnaReview,
-                munskankarnaRating, vivinoRating, otherReference, location, tags
+                munskankarnaRating, vivinoRating, otherReference, location, form.get("tags")
         );
         if (!errors.isEmpty()) {
             return renderInvalidForm(model, wine.build(), existing.name(), errors, image, owner, authentication);
@@ -805,14 +806,11 @@ public class WineController {
      * User.ownRatingFromScale/vin-formular.html) - till skillnad från
      * `munskankarnaRating`, som fortfarande tolkas som ett `Rating`-namn.
      *
-     * `tags` (WINE-51) binds direkt som `Set<String>` av Spring (samma
-     * mönster som filterpanelens `wineType`/`country`-checkboxar, se
-     * `wineCellar` ovan) istället för att tas emot som en enda rå
-     * `String` och tolkas här - vin-formular.html postar en checkbox per
-     * tagg (`name="tags"`), inte ett kommaseparerat textfält.
-     * normalizeTags trimmar och filtrerar bort tomma värden;
-     * `Wine.Builder.tags(...)` normaliserar därefter `null`/dubbletter
-     * själv (se Wine.java).
+     * `tags` (WINE-51): vin-formular.html postar en kryssruta per tagg
+     * (`name="tags"`). Värdena tas emot oomvandlade ur formuläret (WINE-77):
+     * bundna till en samling delar Spring ett ensamt värde vid kommatecken,
+     * och en tagg får innehålla komma. normalizeTags rensar och
+     * deduplicerar.
      */
     private static Wine.Builder applyFormFields(
             Wine.Builder builder, WineFormErrors errors,
@@ -822,7 +820,7 @@ public class WineController {
             String purchaseReason, String tastingNotes, String ownRating,
             String systembolagetProductNumber, String systembolagetDescription,
             String munskankarnaReview, String munskankarnaRating, String vivinoRating,
-            String otherReference, String location, Set<String> tags
+            String otherReference, String location, List<String> tags
     ) {
         errors.text("name", trimName(name), "Namnet");
         Integer parsedQuantity = errors.quantity(quantity);
@@ -876,7 +874,7 @@ public class WineController {
      * `.toLowerCase()`-baserade dedupliceringslogik, så att t.ex.
      * "Favorit" och "favorit" inte kan sparas som två skilda taggar.
      */
-    private static Set<String> normalizeTags(Set<String> tags) {
+    private static Set<String> normalizeTags(List<String> tags) {
         if (tags == null) {
             return Set.of();
         }
