@@ -15,7 +15,10 @@ appen. Till en början räcker genomförda handlingar, men misslyckade försök 
 - Loggen är en egen tabell i databasen. En rad har användarnamn, händelse, utfall, eventuell mer info och
   tidpunkt. Rader läggs bara till; ingenting ändrar eller raderar dem, och det finns ingen automatisk gallring.
 - Utfallet är en egen uppgift, inte en del av händelsenamnet. Bara etikettfotograferingen kan i dag
-  misslyckas i loggen. Misslyckade inloggningar, valideringsfel och nekade åtgärder loggas inte.
+  misslyckas i loggen. Misslyckade inloggningar, valideringsfel och nekade åtgärder loggas inte. Alternativet att
+  lägga utfallet i händelsenamnet valdes bort: det hade dubblerat antalet händelser och krävt tolkning av namnet
+  för att hitta alla försök av en viss sort eller allt som misslyckats.
+- En inloggning räknas oavsett om den sker via formuläret eller via "håll mig inloggad".
 - Databasen begränsar inte vilka händelser och utfall som får förekomma, så att nya värden kan läggas till
   utan schemaändring.
 - Användaren sparas med sitt användarnamn som text, utan koppling till kontot, så att raderna finns kvar när
@@ -37,3 +40,5 @@ appen. Till en början räcker genomförda handlingar, men misslyckade försök 
 - Tabellen växer obegränsat. Vid appens storlek är det ett litet problem, men gallring får tas upp på nytt om
   den blir stor.
 - Varje loggad handling kostar en extra skrivning, och en stor import ger en rad per vin.
+- Ska misslyckade inloggningar loggas senare behöver två saker avgöras först. Användarnamnet är då godtycklig
+  text från en okänd avsändare, som av misstag kan vara ett lösenord, och upprepade försök kan fylla tabellen.
