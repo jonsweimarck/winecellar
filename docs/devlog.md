@@ -1303,7 +1303,7 @@ nedan för den generella lärdomen.
 
 Webbaserad (Fas 2), inte längre ett fristående CLI-verktyg - det gamla
 `tools/import-excel/`-verktyget (se
-[ADR 0010](docs/adr/0010-excel-tool-standalone-module.md), Superseded)
+[ADR 0010](adr/0010-excel-tool-standalone-module.md), Superseded)
 är borttaget. `WineRowParser`/`WineRowWriter`/`ImageMatcher` lever kvar
 i `infrastructure/excel/`.
 
@@ -1316,7 +1316,7 @@ i `infrastructure/excel/`.
 ### WINE-32 - "Bild"-kolumnen (ur CLAUDE.md)
 
 - "Bild"-kolumnen i själva `.xlsx`-filen finns inte längre (borttagen i
-  WINE-32, se [ADR 0011](docs/adr/0011-excel-image-roundtrip-dual-mechanism.md),
+  WINE-32, se [ADR 0011](adr/0011-excel-image-roundtrip-dual-mechanism.md),
   Deprecated) - all bildhantering går via `/export/bilder.zip`/
   mappuppladdningen, inte via kalkylbladet.
 
@@ -1591,7 +1591,7 @@ i den aktuella sessionen.
   `Comparator.comparing(Rating::ordinal).reversed()` är "stigande" för
   ett betygsfält. Se `docs/devlog.md` för de Gherkin-scenarier som
   ursprungligen avslöjade båda varianterna av felet. **Gäller sedan
-  WINE-50/[ADR 0022](docs/adr/0022-own-rating-freetext.md) bara
+  WINE-50/[ADR 0022](adr/0022-own-rating-freetext.md) bara
   `MUNSKANKARNA_RATING`** - `OWN_RATING` blev fri text (se ovan) och har
   ingen betygsordning kvar att sortera efter. Fältet behölls ändå som
   sorteringsalternativ (arkitektbeslut efter eskalering - varken en
@@ -1904,7 +1904,7 @@ i den aktuella sessionen.
 
 **Vinlistans ÖVRIGA filtrering (sökterm, sortering, vintyp, ursprung,
 taggar - INTE `minQuantity`, se ovan) minns sig kvar för HELA
-webbläsarsessionen sedan WINE-55/[ADR 0023](docs/adr/0023-session-scoped-filter-memory.md),
+webbläsarsessionen sedan WINE-55/[ADR 0023](adr/0023-session-scoped-filter-memory.md),
 i `HttpSession` - inte i databasen.** `WineController.resolveFilter(...)`
 avgör hur en `GET /`-request ska tolkas: en request som bär `sort`
 och/eller `direction` (vilket verktygsradens formulär och chipsens
@@ -1936,14 +1936,14 @@ för sessionens minne" och applicerar därefter övriga explicita
 parametrar på exakt samma sätt som den vanliga fält-för-fält-grenen -
 de två befintliga "Rensa"-länkarna (som aldrig bär några andra
 parametrar) beter sig oförändrat. Se
-[ADR 0024](docs/adr/0024-chat-wine-mention-links.md) för den
+[ADR 0024](adr/0024-chat-wine-mention-links.md) för den
 konkreta anropsplatsen som krävde det (AI-chattens "visa dessa viner"-
 länk, se nedan).
 
 ### WINE-56 - vinnamnslänkar i chatten (ur CLAUDE.md)
 
 - **Assistentsvaret länkar till nämnda viner i vinlistan (WINE-56, se
-  [ADR 0024](docs/adr/0024-chat-wine-mention-links.md)).** Ny
+  [ADR 0024](adr/0024-chat-wine-mention-links.md)).** Ny
   `ChatWineMentionLinker` (paketprivat, `web`-paketet) körs MELLAN
   markdown-parsning och HTML-rendering (`ChatMarkdownRenderer` fick
   `parse`/`render` uppdelade som två steg för det, delar samma

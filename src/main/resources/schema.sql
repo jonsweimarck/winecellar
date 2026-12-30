@@ -10,7 +10,7 @@
 -- "return new;") är vanliga ";" och rörs inte av det.
 --
 -- search_vector underhålls via en TRIGGER, inte GENERATED ALWAYS AS
--- (ändrat 2026-07-25, se CLAUDE.md - tre produktionsdeployer i rad
+-- (ändrat 2026-07-25, se docs/devlog.md - tre produktionsdeployer i rad
 -- kraschade med "cannot alter type of a column used by a generated
 -- column" när Hibernates ddl-auto: update ville röra grapes/
 -- tasting_notes/systembolaget_description/munskankarna_review, trots

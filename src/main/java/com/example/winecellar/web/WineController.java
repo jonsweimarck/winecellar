@@ -736,8 +736,8 @@ public class WineController {
     /**
      * Tar bort ett vin permanent (WINE-44) - flyttad hit från vinlistans
      * tidigare htmx-baserade "Ta bort"-knapp (en direkt DELETE-request som
-     * renderade om #vinlista-fragmentet i samma svar, se CLAUDE.md/
-     * devlog för historiken). Redigera-sidan (vin-formular.html, "Farlig
+     * renderade om #vinlista-fragmentet i samma svar, se
+     * docs/devlog.md för historiken). Redigera-sidan (vin-formular.html, "Farlig
      * zon") är ingen htmx-fragmentkontext, så det här är en vanlig
      * formulärinskickning i stället: POST, redirect till startsidan
      * efteråt, med samma flash-feedback-mönster som addWine/saveEdit.

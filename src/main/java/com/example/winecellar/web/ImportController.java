@@ -124,7 +124,8 @@ public class ImportController {
     /**
      * Läser tillbaka den torrkörda filen/bildmappen från temp-mappen
      * (ingen ny uppladdning behövs - se klasskommentaren) och sparar
-     * enligt vald dubblettstrategi. `redirect:/import` (Post-Redirect-Get)
+     * de rena nya vinerna; dubbletter sparas inte (se ADR 0018).
+     * `redirect:/import` (Post-Redirect-Get)
      * istället för att rendera "import" direkt härifrån - en uppdatering
      * av resultatsidan ska inte kunna trigga en ny, dubblerande
      * import-körning, till skillnad från torrkörningen ovan (som är

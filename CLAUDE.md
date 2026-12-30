@@ -137,7 +137,7 @@ berättelsen om hur den hittades och utan story-nummer.
   `Wine.ownRating` (det egna, personliga betyget) är i stället ren
   fritext (`String`, ingen `CHECK`-constraint), se nästa punkt.
 - **`Wine.ownRating` är fri text ([ADR 0022](docs/adr/0022-own-rating-freetext.md)),
-  `munskankarnaRating` är OFÖRÄNDRAT en sluten `Rating`-skala.** En användare kan i
+  `munskankarnaRating` är en sluten `Rating`-skala.** En användare kan i
   Inställningar ("Välj eget betyg från munskänkarnas betygsskala",
   `User.ownRatingFromScale`, default avmarkerad/fritext för både nya och
   redan existerande konton) välja att fylla i "Eget betyg" via en
@@ -158,11 +158,9 @@ berättelsen om hur den hittades och utan story-nummer.
 - **`WineService` har en enda `save`-metod**, inte separata
   `addWine`/`updateWine` - ingen skillnad i validering/sidoeffekter
   mellan att skapa och uppdatera.
-- **`name` och `quantity` är de enda obligatoriska fälten** (`name`
-  sedan [ADR 0005](docs/adr/0005-only-name-required.md), `quantity`
-  återigen obligatoriskt sedan [ADR 0016](docs/adr/0016-quantity-also-mandatory.md),
-  som ersätter 0005:s ursprungliga "bara namn"-regel för just det
-  fältet). `Wine.quantity` är primitiv `int` (standardvärde 1 i
+- **`name` och `quantity` är de enda obligatoriska fälten** (se
+  [ADR 0005](docs/adr/0005-only-name-required.md) och
+  [ADR 0016](docs/adr/0016-quantity-also-mandatory.md)). `Wine.quantity` är primitiv `int` (standardvärde 1 i
   webbformuläret, faller tillbaka till 1 server-side om det ändå
   skickas tomt); `vintage` och övriga fält är fortsatt nullable.
   Kontrollermetoderna tar emot fält som rå `String` och tolkar dem
@@ -384,8 +382,9 @@ Se [ADR 0019](docs/adr/0019-shared-theme-css-variables.md).
 - **Återkoppling efter spara/redigera/ta bort** (`.toast` i tema.css,
   `${feedback}` i vinkallare.html): alla tre redirectar, så meddelandet
   MÅSTE sättas via `RedirectAttributes.addFlashAttribute`.
-- **`event.detail.target` i en `htmx:afterSwap`-lyssnare är INTE en
-  pålitlig referens till det nya innehållet vid `hx-swap="outerHTML"`** -
+- **Om ett tillståndsändrande htmx-anrop läggs till (inget finns i
+  dag):** `event.detail.target` i en `htmx:afterSwap`-lyssnare är INTE en
+  pålitlig referens till det nya innehållet vid `hx-swap="outerHTML"` -
   target-elementet ersätts självt. Sök i `document` i stället, och testa
   att toasten faktiskt försvinner, inte bara att den syns.
 - **"Ta bort" sker på redigera-sidan** ("Farlig zon" i
@@ -750,9 +749,7 @@ måste därför stubba `userRepository.findByUsername` (se
 `defaultUserForAnyPrincipal` i `WineControllerTest`). **Fällor:** (1) `new User(...)` har nu nio komponenter (sist `emailVerified`) - varje kod
 som kopierar en användare måste bära vidare `admin` och `emailVerified`, annars
 degraderas kontot tyst vid nästa sparning. Använd `user.withAdmin(..)`/`withHashedPassword(..)`/
-`withEmailVerified(..)`/m.fl. i stället för en ny konstruktor. Någon åttaargumentig
-"verifierad"-konstruktor finns inte; tester använder
-`support/TestUsers.verifiedUser(...)`. (2) Rättigheter
+`withEmailVerified(..)`/m.fl. i stället för en ny konstruktor. (2) Rättigheter
 läses in vid inloggning (sessionen), så "Gör till admin" syns i menyn först
 efter målets nästa inloggning. (3) En session läser inte om
 `UserDetailsService`, så en raderad användares session lever kvar - det
@@ -889,6 +886,15 @@ i `infrastructure/excel/`.
 
 ## Kända fällor att vara uppmärksam på
 
+- **En push till en gren vars PR redan mergats kopplas inte till PR:en** -
+  commiten når aldrig huvudgrenen. Kontrollera
+  `gh pr view <nr> --json state` före en uppföljande push; är PR:en
+  mergad, gör en ny gren från huvudgrenen och en ny PR.
+- **`open-in-view: false` gör att en lat JPA-relation som läses efter
+  repository-anropet kastar `LazyInitializationException`** - relationer
+  som domänobjektet byggs av (t.ex. `WineEntity.owner`) är
+  `FetchType.EAGER`. Ett test av en enskild sparning avslöjar det inte
+  säkert.
 - **Gherkin på svenska kräver `# language: sv`** som absolut första rad i
   varje `.feature`-fil.
 - **Cucumber Expressions skiljer sig från reguljära uttryck på ett sätt
@@ -998,7 +1004,9 @@ i `infrastructure/excel/`.
   genererad kolumn (`GENERATED ALWAYS AS ... STORED`) beror på den. Gör
   breddningar/skärpningar själv med explicit SQL, lita inte på att en
   lyckad deploy bevisar att Hibernates ALTER gick igenom, och underhåll
-  hellre en härledd kolumn (som `search_vector`) med en trigger.
+  hellre en härledd kolumn (som `search_vector`) med en trigger. NOT NULL
+  på en kolumn i en befintlig tabell sätts därför i `schema.sql` (efter
+  backfill), inte med `nullable = false` i annoteringen.
 - **En datamigrering som både konverterar data och lättar på en
   begränsning måste släppa begränsningen FÖRE konverteringen** - en
   `CHECK` valideras per statement, inte vid `COMMIT`, så en transaktion
