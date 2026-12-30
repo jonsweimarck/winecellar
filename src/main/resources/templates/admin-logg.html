@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="sv" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Auditlogg - Minovino</title>
+    <th:block th:replace="~{fragments/tema :: tema}"></th:block>
+    <style>
+        body { max-width: 70rem; margin: 3rem auto; padding: 0 1rem; }
+        .filterrad { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: end; margin: 0 0 1rem; }
+        .filterrad label { flex: 1; min-width: 12rem; display: flex; flex-direction: column; gap: 0.25rem; }
+        .logg { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        .logg th, .logg td { text-align: left; vertical-align: top; padding: 0.5rem 0.75rem;
+            border-top: 1px solid var(--ram-svag); }
+        /* Bara de långa värdena får brytas mitt i ett ord, annars klyvs även de korta kolumnerna. */
+        .logg td.anvandare, .logg td.mer-info { overflow-wrap: anywhere; }
+        .logg thead th { border-top: none; font-size: 0.75rem; color: var(--text-dampad); }
+        .logg th, .logg td.kort-varde, .logg td.handelse, .logg td.utfall { white-space: nowrap; }
+        .sidor { display: flex; gap: 1rem; justify-content: center; align-items: center; margin: 1rem 0; }
+        .tom { padding: 0.8rem 1rem; margin: 0; }
+        /* Smal skärm: varje händelse blir ett block i stället för en för bred tabellrad. */
+        @media (max-width: 640px) {
+            body { margin-top: 1rem; }
+            .logg thead { display: none; }
+            .logg, .logg tbody, .logg tr, .logg td { display: block; }
+            .logg tr { padding: 0.5rem 0; border-top: 1px solid var(--ram-svag); }
+            .logg tr:first-child { border-top: none; }
+            .logg td { border-top: none; padding: 0.1rem 1rem; }
+            .logg td[data-rubrik]::before { content: attr(data-rubrik) ": "; color: var(--text-dampad); }
+            .logg td:empty { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div th:replace="~{fragments/topprad :: topprad('Auditlogg', '/admin')}"></div>
+
+    <form class="filterrad" method="get" th:action="@{/admin/logg}">
+        <label>Användarnamn
+            <input type="search" name="username" th:value="${username}">
+        </label>
+        <button type="submit" class="knapp-sekundar">Filtrera</button>
+    </form>
+
+    <div class="kort">
+        <p class="tom" th:if="${events.isEmpty()}">Inga händelser att visa.</p>
+        <table class="logg" th:unless="${events.isEmpty()}">
+            <thead>
+                <tr><th>Tid (UTC)</th><th>Användare</th><th>Händelse</th><th>Mer info</th><th>Utfall</th></tr>
+            </thead>
+            <tbody>
+                <tr th:each="e : ${events}">
+                    <td class="kort-varde" data-rubrik="Tid (UTC)" th:text="${e.time}"></td>
+                    <td class="anvandare" data-rubrik="Användare" th:text="${e.username}"></td>
+                    <td class="handelse" data-rubrik="Händelse" th:text="${e.action}"></td>
+                    <td class="mer-info" data-rubrik="Mer info" th:text="${e.details}"></td>
+                    <td class="utfall" data-rubrik="Utfall" th:text="${e.outcome}"></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <nav class="sidor" aria-label="Sidor">
+        <a th:if="${page > 1}" th:href="@{/admin/logg(username=${username}, page=${previousPage})}">Nyare</a>
+        <span th:text="|Sida ${page} av ${totalPages}|"></span>
+        <a th:if="${page < totalPages}" th:href="@{/admin/logg(username=${username}, page=${page + 1})}">Äldre</a>
+    </nav>
+</body>
+</html>

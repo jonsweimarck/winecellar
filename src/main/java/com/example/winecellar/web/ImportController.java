@@ -1,5 +1,6 @@
 package com.example.winecellar.web;
 
+import com.example.winecellar.application.AuditLog;
 import com.example.winecellar.application.DuplicateCheck;
 import com.example.winecellar.application.ImportPreview;
 import com.example.winecellar.application.ImportPreviewService;
@@ -7,6 +8,7 @@ import com.example.winecellar.application.RowCandidate;
 import com.example.winecellar.application.RowIssue;
 import com.example.winecellar.application.UserRepository;
 import com.example.winecellar.application.WineService;
+import com.example.winecellar.domain.AuditEvent;
 import com.example.winecellar.domain.User.UserId;
 import com.example.winecellar.domain.Wine;
 import com.example.winecellar.infrastructure.excel.ImageMatcher;
@@ -71,9 +73,12 @@ public class ImportController {
     private final ImportPreviewService importPreviewService;
     private final WineService wineService;
     private final UserRepository userRepository;
+    private final AuditLog auditLog;
 
     public ImportController(
-            ImportPreviewService importPreviewService, WineService wineService, UserRepository userRepository) {
+            ImportPreviewService importPreviewService, WineService wineService, UserRepository userRepository,
+            AuditLog auditLog) {
+        this.auditLog = auditLog;
         this.importPreviewService = importPreviewService;
         this.wineService = wineService;
         this.userRepository = userRepository;
@@ -150,7 +155,8 @@ public class ImportController {
         ImageMatcher imageMatcher = Files.isDirectory(imagesDir) ? new ImageMatcher(imagesDir) : null;
 
         List<RowCandidate> unique = importPreviewService.excludeFileDuplicates(candidates, issues);
-        ImportResult result = saveCleanRows(unique, issues.size(), owner, imageMatcher);
+        ImportResult result = saveCleanRows(
+                unique, issues.size(), owner, imageMatcher, authentication.getName());
 
         deleteRecursively(tempDir);
         request.getSession().removeAttribute(SESSION_KEY_PENDING_IMPORT_PATH);
@@ -161,7 +167,7 @@ public class ImportController {
 
     private ImportResult saveCleanRows(
             List<RowCandidate> candidates, int skippedRows, UserId owner,
-            ImageMatcher imageMatcher) throws IOException {
+            ImageMatcher imageMatcher, String username) throws IOException {
         int imported = 0;
         int skipped = skippedRows;
 
@@ -169,6 +175,7 @@ public class ImportController {
             DuplicateCheck check = wineService.checkForDuplicate(candidate.wine(), owner);
             if (check instanceof DuplicateCheck.NoDuplicate) {
                 saveWithImage(candidate.wine(), owner, imageMatcher);
+                auditLog.success(username, AuditEvent.Action.CREATE_WINE, candidate.wine().name());
                 imported++;
             } else {
                 skipped++;

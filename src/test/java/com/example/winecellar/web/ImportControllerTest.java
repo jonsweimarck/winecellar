@@ -72,6 +72,9 @@ class ImportControllerTest {
     private WineService wineService;
 
     @MockitoBean
+    private com.example.winecellar.application.AuditLog auditLog;
+
+    @MockitoBean
     private UserRepository userRepository;
 
     private static final UserId MIN_ANVÄNDARE_ID = new UserId(42L);

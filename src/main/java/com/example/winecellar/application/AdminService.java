@@ -18,14 +18,23 @@ import java.util.List;
 @Service
 public class AdminService {
 
+    /** Antal rader per sida i auditloggen (WINE-60). */
+    static final int AUDIT_PAGE_SIZE = 100;
+
+    /** Högre sidnummer ger en offset över Integer.MAX_VALUE, som JPA inte klarar. */
+    private static final int MAX_AUDIT_PAGE = Integer.MAX_VALUE / AUDIT_PAGE_SIZE + 1;
+
     private final UserRepository userRepository;
     private final WineRepository wineRepository;
     private final ConversationRepository conversationRepository;
 
     private final UserTokenRepository userTokenRepository;
+    private final AuditLogRepository auditLogRepository;
 
     public AdminService(UserRepository userRepository, WineRepository wineRepository,
-                        ConversationRepository conversationRepository, UserTokenRepository userTokenRepository) {
+                        ConversationRepository conversationRepository, UserTokenRepository userTokenRepository,
+                        AuditLogRepository auditLogRepository) {
+        this.auditLogRepository = auditLogRepository;
         this.userTokenRepository = userTokenRepository;
         this.userRepository = userRepository;
         this.wineRepository = wineRepository;
@@ -40,6 +49,17 @@ public class AdminService {
         return userRepository.findAll().stream()
                 .sorted(Comparator.comparing(User::username, String.CASE_INSENSITIVE_ORDER))
                 .toList();
+    }
+
+    /**
+     * En sida av auditloggen (WINE-60), nyast först - tom om {@code actor} inte är admin.
+     * Loggen rörs inte när en användare raderas.
+     */
+    public AuditLogPage auditLog(UserId actor, String usernameFilter, int page) {
+        if (!isAdmin(actor)) {
+            return new AuditLogPage(List.of(), 1, 1);
+        }
+        return auditLogRepository.find(usernameFilter, Math.clamp(page, 1, MAX_AUDIT_PAGE), AUDIT_PAGE_SIZE);
     }
 
     /** @return true om {@code target} faktiskt gjordes (eller redan var) admin av en admin. */

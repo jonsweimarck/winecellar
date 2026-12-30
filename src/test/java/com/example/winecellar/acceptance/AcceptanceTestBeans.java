@@ -22,6 +22,12 @@ public class AcceptanceTestBeans {
 
     @Bean
     @Primary
+    public FakeLabelInterpreter fakeLabelInterpreter() {
+        return new FakeLabelInterpreter();
+    }
+
+    @Bean
+    @Primary
     public FakeMailSender fakeMailSender() {
         return new FakeMailSender();
     }

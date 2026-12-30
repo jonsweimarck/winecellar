@@ -1,7 +1,9 @@
 package com.example.winecellar.web;
 
 import com.example.winecellar.application.AdminService;
+import com.example.winecellar.application.AuditLogPage;
 import com.example.winecellar.application.UserRepository;
+import com.example.winecellar.application.WineLimits;
 import com.example.winecellar.domain.User;
 import com.example.winecellar.domain.User.UserId;
 import org.springframework.security.core.Authentication;
@@ -41,6 +43,23 @@ public class AdminController {
         model.addAttribute("users", adminService.listUsers(actor).stream().map(AdminUserView::of).toList());
         model.addAttribute("currentUserId", actor == null ? null : actor.value());
         return "admin";
+    }
+
+    /** Auditloggen (WINE-60), filtrerbar på delsträng av användarnamnet. Sidor räknas från 1. */
+    @GetMapping("/admin/logg")
+    public String auditLog(@RequestParam(defaultValue = "") String username,
+                           @RequestParam(defaultValue = "1") int page,
+                           Model model, Authentication authentication) {
+        UserId actor = CurrentUser.owner(authentication, userRepository);
+        String filter = WineLimits.withoutNul(username).trim();
+        AuditLogPage result = adminService.auditLog(actor, filter, page);
+        model.addAttribute("events", result.events().stream().map(AuditEventView::of).toList());
+        model.addAttribute("username", filter);
+        model.addAttribute("page", result.page());
+        model.addAttribute("totalPages", result.totalPages());
+        // Från en sida bortom slutet leder "Nyare" till den sista sidan som finns.
+        model.addAttribute("previousPage", Math.min(result.page() - 1, result.totalPages()));
+        return "admin-logg";
     }
 
     @PostMapping("/admin/gor-till-admin")

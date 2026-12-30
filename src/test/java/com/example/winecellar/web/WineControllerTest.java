@@ -106,6 +106,9 @@ class WineControllerTest {
     private WineService wineService;
 
     @MockitoBean
+    private com.example.winecellar.application.AuditLog auditLog;
+
+    @MockitoBean
     private LabelInterpretationService labelInterpretationService;
 
     /** SecurityConfigs userDetailsService-bean beror på UserRepository sedan WINE-11. */
@@ -128,6 +131,64 @@ class WineControllerTest {
             .id(new WineId(1L)).name("Barolo").wineType(WineType.RED).producer("Pio Cesare").country("Italien")
             .vintage(2018).quantity(3).location("Låda 1")
             .build();
+
+    @Nested
+    @DisplayName("sökningar i auditloggen")
+    class AuditLogSearches {
+
+        private final org.springframework.mock.web.MockHttpSession session =
+                new org.springframework.mock.web.MockHttpSession();
+
+        private void visit(String url) throws Exception {
+            mockMvc.perform(get(java.net.URI.create(url)).session(session).with(user("admin")))
+                    .andExpect(status().isOk());
+        }
+
+        private void verifySearches(String... filterTexts) {
+            org.mockito.ArgumentCaptor<String> details = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(auditLog, org.mockito.Mockito.times(filterTexts.length)).success(
+                    eq("admin"), eq(com.example.winecellar.domain.AuditEvent.Action.SEARCH), details.capture());
+            assertThat(details.getAllValues()).containsExactly(filterTexts);
+        }
+
+        @Test
+        @DisplayName("ska ta med alla filter i fast ordning, även ett antal som avviker från standardvalet")
+        void shouldBuildFilterText() throws Exception {
+            visit("/?tag=b&tag=a&country=Italien&search=%20barolo%20&sort=NAME&direction=ASCENDING&minQuantity=3");
+
+            verifySearches("search=barolo&country=Italien&tag=a&tag=b&minQuantity=3");
+        }
+
+        @Test
+        @DisplayName("ska inte logga ett verktygsradsanrop utan aktivt filter")
+        void shouldNotLogEmptyFilter() throws Exception {
+            visit("/?search=&sort=PRICE&direction=ASCENDING&minQuantity=1");
+            visit("/");
+
+            verifySearches();
+        }
+
+        @Test
+        @DisplayName("ska inte logga sorteringsbyte eller visning, men samma sökning igen efter en rensning")
+        void shouldOnlyLogChangedFilter() throws Exception {
+            visit("/?search=barolo&sort=NAME&direction=ASCENDING&minQuantity=1");
+            visit("/?search=barolo&sort=PRICE&direction=DESCENDING&minQuantity=1");
+            visit("/");
+            visit("/?reset=true");
+            visit("/?search=barolo&sort=NAME&direction=ASCENDING&minQuantity=1");
+
+            verifySearches("search=barolo", "search=barolo");
+        }
+
+        @Test
+        @DisplayName("ska logga det kvarvarande filtret när ett chip tas bort")
+        void shouldLogWhenFilterIsRemoved() throws Exception {
+            visit("/?wineType=RED&wineType=WHITE&sort=NAME&direction=ASCENDING");
+            visit("/?wineType=RED&sort=NAME&direction=ASCENDING");
+
+            verifySearches("wineType=RED&wineType=WHITE", "wineType=RED");
+        }
+    }
 
     @Nested
     @DisplayName("utan inloggning")
@@ -405,6 +466,9 @@ class WineControllerTest {
 
                 @MockitoBean
                 private WineService wineService;
+
+                @MockitoBean
+                private com.example.winecellar.application.AuditLog auditLog;
 
                 @MockitoBean
                 private LabelInterpretationService labelInterpretationService;
@@ -2224,6 +2288,8 @@ class WineControllerTest {
         @Test
         @DisplayName("ska öka antalet på det befintliga vinet och omdirigera till startsidan")
         void skaÖkaAntaletOchOmdirigera() throws Exception {
+            when(wineService.increaseQuantity(new WineId(1L), new UserId(1L))).thenReturn(BAROLO);
+
             mockMvc.perform(post("/wines/1/dubblett-oka-antal").with(user("admin").roles("ADMIN")).with(csrf()))
                     .andExpect(status().is3xxRedirection())
                     .andExpect(redirectedUrl("/"));

@@ -64,6 +64,9 @@ class FailClosedRoutesTest {
     private WineService wineService;
 
     @MockitoBean
+    private com.example.winecellar.application.AuditLog auditLog;
+
+    @MockitoBean
     private LabelInterpretationService labelInterpretationService;
 
     @MockitoBean
