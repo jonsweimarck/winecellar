@@ -509,14 +509,20 @@ rad som saknar något av de två fälten eller på annat sätt inte kan
 tolkas hoppas över, utan att stoppa resten av importen.
 Detsamma gäller en rad vars värde inte går att spara: text över 255 tecken i namn, producent,
 land, plats eller Systembolagets produktnummer, pris från 100 000 000, Vivino-betyg från 10,
-fler än 100 000 flaskor, årgång över 9999 eller ett inköpsdatum utanför år 1-9999 (t.ex. talet
-`20240315` i stället för ett datum). Samma gränser gäller vinformuläret
+fler än 100 000 flaskor eller årgång över 9999. Samma gränser gäller vinformuläret
 (`application/WineLimits`).
 Samma sak för en rad med fritext eller en tagg över gränserna ovan (se Arkitektur); taggarna räknas
 så som exporten skriver dem, med komma och mellanslag mellan varje.
 En fil med extremt enahanda text (samma tecken upprepat tusentals gånger) kan exporteras men
 avvisas vid import av biblioteket Apache POI:s skydd mot zip-bomber.
 En bild vars filnamn är längre än 255 byte hoppas över.
+
+**Inköpsdatum (kolumn I)** ska vara en cell formaterad som datum, eller tom. Allt annat hoppas
+över som radfel: ett tal utan datumformat (t.ex. årtalet `2024` eller `20240315`), text (även
+`2024-03-15` skrivet som text) och en datumformaterad cell vars värde inte är ett datum (t.ex.
+`0`). Formatera cellen som datum i Excel och skriv in datumet igen. En formel bedöms efter sitt
+beräknade värde. Excel kan inte lagra datum före 1900 som datum, så ett vin med ett sådant
+inköpsdatum (möjligt att ange i vinformuläret) går inte att importera igen efter export.
 
 **Taggar (kolumn L)** är en kommaseparerad lista - flera taggar
 skrivs `Favorit, Vardag`. En tagg som själv innehåller ett kommatecken

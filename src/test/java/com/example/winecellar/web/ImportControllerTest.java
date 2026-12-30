@@ -420,7 +420,7 @@ class ImportControllerTest {
 
         MvcResult result = mockMvc.perform(multipart("/import").file(fil).with(user("testperson")).with(csrf()))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Rad 2: inköpsdatumet måste vara ett datum")))
+                .andExpect(content().string(containsString("Rad 2: inköpsdatumet är inte ett datum - formatera cellen som datum")))
                 .andReturn();
         mockMvc.perform(post("/import/commit")
                         .session((MockHttpSession) result.getRequest().getSession())

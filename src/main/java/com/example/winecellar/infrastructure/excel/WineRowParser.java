@@ -5,6 +5,7 @@ import com.example.winecellar.domain.Rating;
 import com.example.winecellar.domain.Wine;
 import com.example.winecellar.domain.WineType;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.DateUtil;
@@ -206,21 +207,39 @@ public final class WineRowParser {
         return rating;
     }
 
+    /**
+     * WINE-79: cellen ska vara tom eller ett tal i en datumformaterad cell. Ett oformaterat tal
+     * (t.ex. årtalet 2024) eller text tolkas aldrig som datum. En formel bedöms efter sitt
+     * beräknade värde.
+     */
     private LocalDate date(Row row, int col) {
         Cell cell = row.getCell(col);
-        if (cell == null || cell.getCellType() != CellType.NUMERIC) {
+        if (cell == null) {
             return null;
         }
-        LocalDateTime dateTime = DateUtil.isCellDateFormatted(cell)
-                ? cell.getLocalDateTimeCellValue()
-                : DateUtil.getLocalDateTime(cell.getNumericCellValue());
-        // POI ger null för negativa tal och för tal efter 31 december 9999.
+        CellType type = cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
+        if (type == CellType.BLANK || type == CellType.STRING && cell.getStringCellValue().isBlank()) {
+            return null;
+        }
+        if (type != CellType.NUMERIC || !hasDateFormat(cell)) {
+            throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1) + ": inköpsdatumet är inte ett datum - "
+                    + "formatera cellen som datum och skriv in datumet igen, eller lämna cellen tom");
+        }
+        // Värden under 1 ligger före Excels första dag (0 blir annars 1899-12-31). POI ger null
+        // för tal efter 31 december 9999.
+        LocalDateTime dateTime = cell.getNumericCellValue() < 1 ? null : cell.getLocalDateTimeCellValue();
         if (dateTime == null || !WineLimits.purchaseDateFits(dateTime.toLocalDate())) {
             throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1)
-                    + ": inköpsdatumet måste vara ett datum mellan år " + WineLimits.MIN_YEAR + " och "
-                    + WineLimits.MAX_YEAR + " (inte t.ex. talet 20240315)");
+                    + ": inköpsdatumet är inget giltigt datum - skriv in ett datum mellan 1900-01-01 och "
+                    + WineLimits.MAX_YEAR + "-12-31");
         }
         return dateTime.toLocalDate();
+    }
+
+    /** Bara formatet - DateUtil.isCellDateFormatted svarar nej även för ett negativt värde. */
+    private static boolean hasDateFormat(Cell cell) {
+        CellStyle style = cell.getCellStyle();
+        return DateUtil.isADateFormat(style.getDataFormat(), style.getDataFormatString());
     }
 
     private Integer quantity(Row row) {
