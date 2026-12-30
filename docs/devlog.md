@@ -1233,8 +1233,10 @@ Se ADR 0026 ("Uppföljning") och CLAUDE.md för nuläget. Det som inte är arkit
 ### WINE-79 - datumceller måste vara datumformaterade (2026-12-30)
 
 Importen tolkade ett oformaterat tal i datumkolumnen som Excels löpnummer (2024 blev 1905-07-16, 0
-blev 1899-12-31), och text försvann tyst. Nu är allt utom en tom cell och ett tal (>= 1) i en
-datumformaterad cell ett radfel. Känd, äldre begränsning: POI skriver ett datum före 1900 som -1,
+blev 1899-12-31), och text försvann tyst. Nu är allt utom en tom cell och ett tal med ett datumvärde i en
+datumformaterad cell ett radfel. Vilka tal som är datum beror på arbetsbokens datumsystem (i
+1900-systemet minst 1; i 1904-systemet är även 0 ett datum, 1904-01-01). Formatet måste visa år
+eller dag: ett rent klockslagsformat avvisas, fast POI räknar det som datumformat. Känd, äldre begränsning: POI skriver ett datum före 1900 som -1,
 så ett sådant exporterat datum kan inte importeras igen. 1899-12-31 skrivs som 0 och kunde
 importeras tidigare, men avvisas nu.
 
@@ -1245,3 +1247,855 @@ Nu gäller samma gräns (`WineLimits`) i formuläret och vid import. Redan spara
 migreras inte: de rättas vid nästa redigering. "Öka antal" vid dubblett validerar inte om vinet
 och lämnar datumet orört. Datumfältet har inget `min`-attribut, så att felet kommer från servern
 på svenska och inte som webbläsarens egen bubbla.
+
+## Flyttat från CLAUDE.md (WINE-84)
+
+Texten nedan stod i CLAUDE.md fram till WINE-84 och är flyttad ordagrant, under den story den
+handlar om. "Nedan", "ovan" och "Kända fällor" syftar på CLAUDE.md som den såg ut då. Texten
+speglar läget när den skrevs - nuläget står i CLAUDE.md.
+
+### WINE-4 - engelska i koden (ur CLAUDE.md)
+
+- **Språket i koden är engelska, rakt igenom - inte bara i domänlagret
+  (byggt 2026-07-23, WINE-4).** Gäller `domain/`, `application/`,
+
+### WINE-9 till WINE-18 - fleranvändarmigreringen (ur CLAUDE.md)
+
+Den fulla migreringsresan (Fas 1, WINE-9 till WINE-18: datamodell,
+formulärinloggning, registrering, scopead vinlista, borttagning av
+ADMIN/READONLY, produktionsmigrering av ~30 befintliga viner) finns i
+`docs/devlog.md` - flera produktionsdeployer kraschade under vägen på
+grund av Hibernate `ddl-auto: update`-begränsningar, se Kända fällor
+nedan för den generella lärdomen.
+
+### WINE-10 och WINE-15 - ddl-auto och search_vector (ur CLAUDE.md)
+
+- **Hibernates `ddl-auto: update` är opålitligt för ALTER av en
+  redan existerande kolumn** (typbreddning, NOT NULL-tillägg) **så fort
+  en genererad kolumn (`GENERATED ALWAYS AS ... STORED`) beror på den
+  kolumnen.** Flera produktionsdeployer kraschade i tur och ordning
+  (`cannot alter type of a column used by a generated column`) när
+  Hibernate fick skäl att göra en fullständig kolumngenomgång av
+  `wines` - beteendet visade sig opålitligt/svårförutsägbart
+  (styrs av intern `HashMap`-iterationsordning), inte en konsekvent
+  bugg att fixa vid källan. Lärdomar, i tur och ordning: (1) gör en
+  nödvändig typbreddning/skärpning SJÄLV via en explicit engångs-SQL-
+  migrering, lita inte på att en enskild lyckad deploy bevisar att
+  Hibernates ALTER faktiskt gick igenom; (2) om en genererad kolumn
+  (som `search_vector`) riskerar att blockera framtida ändringar av de
+  kolumner den beror på, underhåll den istället via en TRIGGER
+  (vanlig `tsvector`-kolumn + `BEFORE INSERT OR UPDATE`-trigger) - en
+  vanlig kolumn har ingen Postgres-begränsning mot att ALTER:a det den
+  "hör ihop med". Se `docs/devlog.md` (WINE-10/WINE-15) för den
+  fullständiga, tre rundor långa resan fram till den här slutsatsen.
+
+### WINE-15 - ADMIN/READONLY borttagna (ur CLAUDE.md)
+
+- Öppen självregistrering på `/registrera` - vem som helst kan skapa
+  ett konto (med en e-postadress som användarnamn, som måste verifieras via
+  mail innan inloggning - sedan WINE-59, se nästa avsnitt). Varje användares vinlista är helt privat (`owner_id` på
+  `wines`, `NOT NULL`) - ingen delning. Det finns en enda adminroll (WINE-61, ADR 0025) - se
+  "Flera användare - nuläge". De tidigare
+  hårdkodade `admin`/`readonly`-kontona och `WINECELLAR_ADMIN_PASSWORD`
+  är helt borttagna.
+
+### WINE-20 - CLI-verktyget ersatt (ur CLAUDE.md)
+
+Webbaserad (Fas 2), inte längre ett fristående CLI-verktyg - det gamla
+`tools/import-excel/`-verktyget (se
+[ADR 0010](docs/adr/0010-excel-tool-standalone-module.md), Superseded)
+är borttaget. `WineRowParser`/`WineRowWriter`/`ImageMatcher` lever kvar
+i `infrastructure/excel/`.
+
+### WINE-25 - importens dubblettstrategi (inaktuell text, ersatt av ADR 0018) (ur CLAUDE.md)
+
+- **Import** sker i två steg: `POST /import` (torrkörning - parsar och
+  dubblettkontrollerar, sparar INGENTING) och `POST /import/commit`
+  (sparar faktiskt, enligt vald dubblettstrategi per dubbletttyp).
+
+### WINE-32 - "Bild"-kolumnen (ur CLAUDE.md)
+
+- "Bild"-kolumnen i själva `.xlsx`-filen finns inte längre (borttagen i
+  WINE-32, se [ADR 0011](docs/adr/0011-excel-image-roundtrip-dual-mechanism.md),
+  Deprecated) - all bildhantering går via `/export/bilder.zip`/
+  mappuppladdningen, inte via kalkylbladet.
+
+### WINE-36 - skrivregler för ADR:er (ur CLAUDE.md)
+
+- **`docs/adr/`** - bindande arkitektur-/designbeslut, en fil per
+  beslut. Mall och skrivregler (bl.a. att undvika citerade metod-/
+  klassnamn, felmeddelanden och kodsnuttar i löptexten - tillagt
+  WINE-36, 2026-08-06, efter att ADR:erna hade driftat mot att bli
+  kod-dokumentation) finns i `docs/adr/README.md` - läs den innan du
+  skriver en ny ADR eller ändrar en befintlig.
+
+### WINE-37 - toast och länkflytt (ur CLAUDE.md)
+
+- **UI-testfälla att komma ihåg:** `WineListResponsiveIT`/
+  `ImportExportFlowIT` klickar länkar där de faktiskt sitter i UI:t.
+  Flyttas en länk till en annan sida (som export gjorde i WINE-37) går
+  testet i timeout, inte ett tydligt "hittade inte elementet" - och
+  Surefire-sviten ensam avslöjar det INTE. Kör `mvn verify`, inte bara
+  `mvn test`, efter varje ändring av navigationen.
+
+- **`z-index` gör att ett `position: fixed`-element ritas OVANPÅ annat
+  innehåll, inte att det undviker det.** Toasten flyttades från botten
+  till högst upp/mitten (WINE-37, efter att bottenplaceringen visade sig
+  för lätt att missa) - ett första försök med `top: 1rem` gav ett
+  uppmätt ~9px 2D-överlapp mot toppradens titeltext ("Vinkällaren"), som
+  toasten då hade ritats rakt ovanpå i stället för bredvid. Lösningen är
+  att placera den under toppraden (`top: 4.5rem`), inte att finjustera
+  mot en specifik textbredd - särskilt eftersom `fragments/topprad.html`
+  delas av flera sidor med olika (och på formulärsidan dynamisk) titel.
+
+- **Blanda aldrig `animation` (`@keyframes`) och `transition` på SAMMA
+  CSS-egenskap på samma element.** `.toast` gjorde det först för
+  `transform` (in-animation via keyframes, uttoning via transition) -
+  gav ett kort men mätbart felläge exakt när animationen tog slut och
+  elementet föll tillbaka till basregelns värde, särskilt märkbart när
+  keyframes använde `translate(-50%, Ypx)` men basregeln `translateX(-50%)`
+  (två syntaktiskt olika sätt att uttrycka "samma" transform, som
+  webbläsaren inte alltid behandlar som likvärdiga vid övergången).
+  Lösning: låt `transform` (centrering) vara en helt konstant basregel
+  som varken animation eller transition rör - animera bara `opacity`.
+
+### WINE-41 och WINE-42 - "Antal flaskor minst" (ur CLAUDE.md)
+
+**`User.defaultMinQuantityFilter` (WINE-41, semantiken ändrad från
+"fler än" till "minst" i WINE-42)** är vinlistans sparade "Antal flaskor
+minst"-standardval - default 1 för ett nytt konto (se
+`RegistrationService`), redigerbart i Inställningar
+(`SettingsController`/`installningar.html`, `POST /installningar/
+antal-flaskor-filter`). `WineController.wineCellar(...)` faller
+tillbaka till det sparade värdet när `GET /` saknar en explicit
+`minQuantity`-queryparameter - en explicit parameter (bokmärke, delad
+länk, eller ett ändrat filterpanelsvärde för sessionen) åsidosätter
+alltid det sparade valet, samma princip som `sort`/`direction`.
+`SearchCriteria.minQuantity` är ett tröskelvärde (`wine.quantity() >=
+criteria.minQuantity()` i `WineService.search(...)`, inklusive
+tröskelvärdet självt - **ändrad från strikt "fler än" till "minst" i
+WINE-42** efter att ett negativt värde visade sig vara ett obekvämt sätt
+att se utdruckna viner igen; ett filter satt till 0 visar numera även
+0-antal-viner, vilket gjorde 0 till byggarens naturliga "ingen
+begränsning"-default), inte en facett som de övriga fälten i recorden.
+Kolumnen `users.default_min_quantity_filter` lades till som NULLABLE i
+`UserEntity`s annotering och skärptes till NOT NULL DEFAULT 1 (ändrad
+från 0 i WINE-42, se `db/migrations/2026-09-08-bump-default-min-
+quantity-filter-to-one.sql` för engångsmigreringen av redan existerande
+kontons sparade värde) i `schema.sql` i stället - samma mönster som
+`wines.owner_id`/`wines.quantity` (se Kända fällor om Hibernates
+`ddl-auto: update`).
+Filterpanelens "antal aktiva filter"-badge räknar bara med det här
+filtret när det faktiska värdet (URL-parameter eller sparad default)
+AVVIKER från användarens sparade default - annars hade badgen alltid
+visat minst 1 för varje inloggad användare, även utan något aktivt val
+i den aktuella sessionen.
+
+### WINE-43 - Secure-flaggan på cookies (ur CLAUDE.md)
+
+- **Session-/remember-me-cookiens `Secure`-flagga förutsätter att appen
+  faktiskt VET att anropet gick över HTTPS (WINE-40, kodgranskningsfynd,
+  löst i två steg i WINE-43 - se ADR 0020).**
+  Spring Security sätter `Secure` baserat på om requesten "är säker"
+  enligt servletcontainern, vilket bara stämmer om appen själv
+  terminerar TLS. Clever Cloud terminerar TLS i en framförliggande
+  reverse proxy/load balancer och vidarebefordrar ett vanligt HTTP-anrop
+  internt, med det ursprungliga protokollet signalerat via en
+  `X-Forwarded-Proto`-header - bekräftat av Clever Clouds egen
+  dokumentation (deras plattformsdokumentation för applikationsruntimes
+  beskriver load balancern framför appen och anger explicit att
+  `X-Forwarded-Proto` alltid är satt på plattformen; deras tekniska
+  blogg beskriver samma sak för JVM-baserade ramverk specifikt).
+  `server.forward-headers-strategy: framework` är därför satt i
+  `application.yml` - ramverkets (Spring Framework/spring-web, inte
+  Spring Security) `ForwardedHeaderFilter` läser headern.
+  **Automatiskt bekräftat av `ForwardedHeadersIT` (WINE-43) mot en
+  riktig inbäddad servletcontainer, med ett verkligt, förvånande
+  resultat i två delar, inte en:** remember-me-cookien (skriven av
+  Spring Securitys eget applikationslager, som läser requestens
+  "är säker"-status via samma request som filtret satte upp) FÅR
+  `Secure` satt korrekt. Den vanliga sessionscookien (JSESSIONID) FÅR
+  DET INTE, trots samma header - Tomcat skapar och skriver den cookien
+  via sin egen, interna request-hantering, som ligger utanför/före den
+  Spring-nivå-wrappring `ForwardedHeaderFilter` sätter upp; bara en
+  servletcontainer-nivå-lösning (den "native"-strategin, som kräver
+  Clever Clouds interna proxy-IP-intervall - se nästa stycke för varför
+  den avvisades) hade åtgärdat även sessionscookien via samma mekanism.
+  Den ursprungliga WINE-43-dokumentationen påstod felaktigt att båda
+  cookies skyddades av `framework`-strategin ensam, ett antagande som
+  aldrig var testat förrän detta automatiska test skrevs.
+  **Löst (samma story, efter eskalering till arkitekt och användaren):**
+  sessionscookien tvingas nu säker explicit via
+  `server.servlet.session.cookie.secure: true`, men BARA i en ny
+  `application-prod.yml`-profil - inte i huvudkonfigurationen, eftersom
+  en generell inställning hade gjort lokal `mvn spring-boot:run` över
+  vanlig HTTP obrukbar (en webbläsare skickar aldrig en säkert flaggad
+  cookie tillbaka över en osäker anslutning, så inloggningen hade sett
+  ut att fungera men aldrig hållit i sig mellan requester). **Kräver ett
+  manuellt steg i drift: miljövariabeln `SPRING_PROFILES_ACTIVE=prod`
+  måste sättas i Clever Cloud-konsolen** för att profilen faktiskt ska
+  aktiveras - den slår inte på sig själv bara för att appen körs i
+  produktionsmiljön, och ingen tidigare story har satt den. Utan den
+  miljövariabeln fortsätter sessionscookien vara osäker i produktion,
+  precis som innan den här fixen. Verifierat av `ForwardedHeadersIT`
+  under båda profilerna: sessionscookien blir säker med `prod`-profilen
+  aktiv (och det stående `X-Forwarded-Proto`-behovet för remember-me-
+  cookien kvarstår oförändrat), och förblir osäker i default-profilen så
+  att lokal HTTP-utveckling inte går sönder.
+  **Medvetet accepterad risk (samma story, se ADR 0020):**
+  `framework`-strategin litar på `X-Forwarded-Proto` från VILKEN
+  källa som helst, utan någon motsvarighet till den käll-IP-allowlist
+  som servletcontainerns egen ("native") strategi hade haft. Skulle
+  Clever Clouds proxy någon gång inte strippa en klients egen sådan
+  header, eller skulle appen bli nåbar förbi proxyn, kan en förfalskad
+  header i teorin få `Secure`-flaggan att sättas felaktigt - men
+  webbläsare avvisar ändå en `Secure`-flaggad cookie som tas emot över
+  ett faktiskt osäkert (HTTP) svar, vilket begränsar den praktiska
+  skadan. Bedömt som en rimlig avvägning för appens nuvarande skala
+  och avsaknad av känsliga data, inte en brist som ska åtgärdas senare.
+  **Kompletterande, separat accepterad risk (upptäckt vid en
+  uppföljande kodgranskning, samma story, se ADR 0020).**
+  `ForwardedHeaderFilter` litar på samma sätt på `X-Forwarded-Host`/
+  `-Port`/`-Prefix`, utan källbegränsning - vilket i teorin kan påverka
+  Spring Securitys omdirigeringsmål direkt efter en lyckad inloggning
+  (`DefaultSavedRequest`). Täcks INTE av föregående styckes
+  cookie-specifika resonemang, så det är ett separat, kompletterande
+  beslut, inte en förlängning av det. Bedömd praktisk skada är ändå
+  LÄGRE än cookie-risken - exploatering kräver att angriparen
+  kontrollerar headrarna i offrets egen förfrågan, inte bara en klickad
+  länk som ett klassiskt öppet omdirigeringsproblem. Medvetet
+  accepterat, samma avvägning som ovan.
+
+### WINE-44 - redigera-ikon och "Ta bort" (ur CLAUDE.md)
+
+- **Redigera-ikonen (WINE-44, ersatte en textlänk) ligger inne i
+  "Detaljer" på mobil, men direkt synlig på desktop** -
+  `.detalj-atgarder` är samma delade `<div>` i båda fallen, och
+  återanvänder `.topprad-ikonlank` (tema.css) för själva ikonlänkens
+  utseende trots namnet - en generisk "ikonknapp"-stil, inte något
+  topprad-specifikt. **"Ta bort" finns inte längre i vinlistan alls**
+  (samma WINE-44) - se `vin-formular.html`s "Farlig zon" nedan.
+- **Tabellhuvudets `colspan` på mobilens gamla tabellrad**-mönstret
+  finns inte längre (desktopvyn är kort-baserad, inte en `<table>`) -
+  se Kända fällor nedan om `.vk-bildyta`s bildjustering om den CSS:en
+  någonsin behöver röras igen.
+
+- **Återkoppling efter spara/redigera/ta bort** (`.toast` i tema.css,
+  `${feedback}` i vinkallare.html): lägg till/redigera/ta bort (den
+  sistnämnda flyttad till en POST+redirect i WINE-44, se nedan)
+  redirectar, så meddelandet MÅSTE sättas via `RedirectAttributes.
+  addFlashAttribute` (ett vanligt Model-attribut vore borta redan innan
+  GET / körs). **`event.detail.target` i en `htmx:afterSwap`-lyssnare är
+  INTE en pålitlig referens till det nya innehållet vid
+  `hx-swap="outerHTML"`** - target-elementet ersätts ju självt. Sök i
+  `document` i stället för att lita på den referensen, annars körs
+  aldrig bortfoningen efter en htmx-swap (upptäcktes bara av ett
+  Playwright-test som faktiskt väntade ut hela 3-sekunderstimern, inte
+  av att toasten syntes - den syntes fint, den försvann bara aldrig).
+  Lärdomen gäller fortfarande om ett framtida state-ändrande htmx-anrop
+  läggs till, men är sedan WINE-44 inte längre den vägen toasten
+  faktiskt visas - se nästa punkt.
+- **"Ta bort" flyttades från vinlistan till redigera-sidan i WINE-44**
+  ("Farlig zon" i `vin-formular.html`, `POST /wines/{id}/radera`) -
+  vinlistans htmx-baserade `DELETE /wines/{id}` (en direkt render av
+  `#vinlista`-fragmentet i samma request, ingen redirect) finns inte
+  längre. Motiveringen: redigera-sidan är ingen htmx-fragmentkontext, så
+  en vanlig POST+redirect med flash-feedback (samma mönster som
+  lägg till/redigera) är den naturliga formen där, snarare än att bygga
+  ut htmx dit. Bekräftelsen inför raderingen är ett native
+  `<dialog>`-element (öppnas/stängs med ett par rader JS,
+  `showModal()`/`close()`), medvetet INTE `window.confirm()` - vissa
+  webbläsarinställningar blockerar `confirm()` som en popup, vilket hade
+  gjort raderingen obrukbar utan tydligt fel i just de lägena. `dialog`/
+  `dialog::backdrop`-baststilen ligger i tema.css (`.knapp-farlig` för
+  den destruktiva knappstilen, samma dämpade ram-i-stället-för-fylld-yta-
+  princip som `.knapp-sekundar`), sidspecifikt innehåll i
+  `vin-formular.html`.
+
+- **CSRF är påslaget.** `thymeleaf-extras-springsecurity6` injicerar
+  automatiskt CSRF-token i varje `th:action`-formulär; `vinkallare.html`
+  har en `htmx:configRequest`-lyssnare som lägger till CSRF-headern på
+  htmx-anrop (`hx-delete`), läst från två `<meta>`-taggar i `<head>`.
+
+### WINE-47 - Clever Cloud-variabler och uppstartsvakter (ur CLAUDE.md)
+
+- Clever Cloud-deployen: `clevercloud/maven.json` pekar ut
+  `spring-boot:run`, PostgreSQL-tillägget måste länkas till den
+  specifika appen (länken följer inte med automatiskt om appen skapas
+  om), och HikariCP-poolstorleken behöver hållas rimlig mot Clever
+  Clouds instansstorlek. Miljövariabler som måste sättas i Clever
+  Clouds konsol för att respektive funktion ska vara säker/fungera i
+  produktion: `WINECELLAR_ANTHROPIC_API_KEY` (etikettskanning, se
+  "Säkerhet - nuläge"), `WINECELLAR_REMEMBER_ME_KEY` (signerar
+  "håll mig inloggad"-cookien, se `SecurityConfig` - saknas den är
+  remember-me bara avstängt, inte osäkert, men funktionen fungerar då
+  inte i produktion. **Sedan WINE-47 loggar `RememberMeKeyGuard`
+  (`web`-paketet) en varning vid uppstart** om Clever Cloud-drift känns
+  igen (samma `POSTGRESQL_ADDON_HOST`-signal som `ProdProfileGuard`
+  redan litar på) men nyckeln ändå saknas/är blank - byggd efter att
+  nyckeln visade sig faktiskt saknas i produktion, vilket gjorde "håll
+  mig inloggad" helt overksamt utan att något syntes för användaren
+  förutom att bli utloggad efter sessionens vanliga timeout. Samma
+  "billigt säkerhetsnät, inte en fix i sig"-princip som
+  `ProdProfileGuard` nedan - nyckeln sätts fortfarande inte automatiskt)
+  och `SPRING_PROFILES_ACTIVE=prod` (aktiverar `application-prod.yml`,
+  som tvingar sessionscookien säker - se Kända fällor nedan om varför
+  det inte kan vara på som standard; saknas den här variabeln är
+  sessionscookien osäker i produktion. **Sedan WINE-43 loggar
+  `ProdProfileGuard` (`web`-paketet) en varning vid uppstart** om Clever
+  Cloud-drift känns igen (samma signal som datasource-URL:en redan
+  litar på, `POSTGRESQL_ADDON_HOST`) men `prod`-profilen ändå inte är
+  aktiv - ett billigt säkerhetsnät mot just den här
+  fail-insecure-fällan, inte en fix i sig; profilen aktiveras
+  fortfarande inte automatiskt). **Sedan WINE-59 (ADR 0026) krävs även
+  `WINECELLAR_BASE_URL` (appens publika HTTPS-adress, byggs in i
+  länkarna i verifierings-/återställningsmail - saknas den pekar mailen på
+  localhost) och SMTP-variablerna `WINECELLAR_MAIL_HOST`/`_PORT`/
+  `_USERNAME`/`_PASSWORD`/`_FROM`** (se "E-postverifiering och glömt
+  lösenord - nuläge"; saknas `WINECELLAR_MAIL_HOST` startar appen ändå men
+  inga mail skickas, så inga nya konton kan aktiveras; `MailConfigGuard` (`web`) loggar
+  en varning vid uppstart om Clever Cloud-drift känns igen men någon av dem saknas, eller
+  om `WINECELLAR_MAIL_STARTTLS=false` - samma säkerhetsnät-princip som `RememberMeKeyGuard`.
+  Valfria, har defaultvärden: STARTTLS och de fyra mailtaken `WINECELLAR_MAIL_MAX_PER_*`/
+  `WINECELLAR_MAIL_RESET_MAX_PER_*`, se README och WINE-65-stycket nedan).
+
+### WINE-48 - hamburgarmenyn (ur CLAUDE.md)
+
+- **Navigationen:** hamburgarmeny i toppraden (WINE-48, ersatte en
+  direkt kugghjulslänk) → `/installningar` (som i sin tur samlar import
+  `/import`, export `/export` och Logga ut) och `/chatt`. Import/export
+  ligger alltså INTE längre som knappar på vinlistan, och chatten är
+  aldrig det heller. `fragments/topprad.html` delas av alla inloggade
+  sidor (menyn när `tillbakaLank` är null, annars tillbaka-pil) - ett
+  `<details>/<summary>`-par utan egen JS, samma no-JS-mönster som
+  filterpanelen och mobilkortens "Detaljer". Ingen "stäng vid klick
+  utanför"-logik - en meny-navigering stänger den ändå indirekt.
+
+### WINE-50 - eget betyg som fritext (ur CLAUDE.md)
+
+  fortfarande validerat via `Rating.fromLabel`). En engångsmigrering
+  (`db/migrations/2026-09-16-own-rating-to-freetext.sql`, speglad i
+  `schema.sql` för nya databaser) konverterar redan lagrade korta
+  konstantnamn (`"R16"`) till sina fulla etiketter och släpper
+  CHECK-constrainten INNAN kolumnen breddas - `own_rating` ingår inte i
+  `search_vector`-uttrycket, verifierat explicit (inte antaget) innan
+  migreringen skrevs, så den kända "cannot alter type of a column used
+  by a generated column"-fällan (se Kända fällor) gäller inte här.
+
+- **`SortField`-fälla att undvika vid ändring:** varje konstants
+  comparator bygger `nullsLast(...)` **efter** att riktningen redan
+  avgjort om ordningen ska vara `.reversed()`, inte tvärtom - annars
+  hamnar `null`-värden överst vid fallande sortering istället för sist.
+  Betygsfälten sorteras via `Rating.ordinal()` (deklarerad i fallande
+  betygsordning), inte etikettens bokstavsordning -
+  `Comparator.comparing(Rating::ordinal).reversed()` är "stigande" för
+  ett betygsfält. Se `docs/devlog.md` för de Gherkin-scenarier som
+  ursprungligen avslöjade båda varianterna av felet. **Gäller sedan
+  WINE-50/[ADR 0022](docs/adr/0022-own-rating-freetext.md) bara
+  `MUNSKANKARNA_RATING`** - `OWN_RATING` blev fri text (se ovan) och har
+  ingen betygsordning kvar att sortera efter. Fältet behölls ändå som
+  sorteringsalternativ (arkitektbeslut efter eskalering - varken en
+  Rating-igenkänning av texten eller en borttagning ur
+  sorteringsalternativen byggdes). `SortField.OWN_RATING` sorterar i
+  stället på en ren, skiftlägesokänslig strängjämförelse - EXAKT samma
+  mönster och riktningssemantik som NAME/PRODUCER/COUNTRY, ingen
+  specialbehandling av riktningen (bekräftat av användaren: "stigande"/
+  "fallande" ska följa den vanliga alfabetiska ordningen, precis som för
+  alla andra textfält). Ingen tolkning/parsning av texten byggs för att
+  efterlikna en numerisk ordning - fältet ger alltså INTE en riktig
+  betygsrangordning (till skillnad från `MUNSKANKARNA_RATING`): "10 ..."
+  hamnar t.ex. FÖRE "9 ..." i stigande ordning, eftersom "1" < "9"
+  bokstavsordning. Ett medvetet accepterat beteende för ett fält som är
+  fri text per design, inte en bugg att fixa.
+
+- **En handskriven datamigrering som både KONVERTERAR data och LÄTTAR
+  PÅ/TAR BORT en begränsning måste göra det i rätt ordning: släpp/lätta
+  på begränsningen FÖRE konverteringen, inte efter (WINE-50, hittat av
+  användaren mot en riktig, långlivad lokal databas med gamla data -
+  hade kraschat en riktig produktionsdeploy).** `own_rating`s
+  engångsmigrering (både `schema.sql` och den fristående SQL-filen)
+  körde ursprungligen en `UPDATE ... CASE`-sats som skrev fulla
+  betygsetiketter INNAN den gamla `CHECK`-constrainten (som bara
+  tillät de 29 korta koderna) togs bort - `UPDATE`-satsen kraschade
+  alltså mot sitt eget, ännu inte borttagna villkor. **En vanlig
+  Postgres `CHECK`-constraint valideras per statement, inte vid
+  `COMMIT`** - att slå in hela migreringen i en transaktion räddar
+  INTE den här klassen av fel, till skillnad från vad man kan tro.
+  **Varför `mvn verify` inte fångade det:** alla Testcontainers-baserade
+  tester kör mot en FÄRSK, tom databas, där en sådan `UPDATE ... WHERE
+  <kolumn> IS NOT NULL` blir ett ofarligt no-op (inga rader matchar) -
+  statement-ordningen mellan konvertering och begränsningsändring syns
+  alltså aldrig i testsviten, oavsett hur grön den är. Samma
+  grundklass av fälla som `ddl-auto: update`/`search_vector`-sagan
+  ovan (ett schema-relaterat ordningsproblem som bara en databas med
+  FAKTISKA, redan existerande data avslöjar) - fast för en handskriven
+  migrering den här gången, inte Hibernates auto-DDL. **Verifieringsmetod
+  värd att återanvända för framtida liknande migreringar:** starta en
+  riktig lokal databas, sätt in en rad som representerar det GAMLA
+  tillståndet (t.ex. via en tillfällig, manuellt återskapad gammal
+  begränsning + ett gammalt värde), kör migreringen mot den, och
+  bekräfta både att den lyckas OCH att datat konverterades korrekt -
+  en tom Testcontainers-databas bevisar ingetdera.
+
+### WINE-51 - taggar (ur CLAUDE.md)
+
+  måste uppdatera hela verktygsraden (kryssrutor, sökfält), inte bara
+  vinlistans htmx-fragment. Sedan WINE-51 återanvänds SAMMA `.chips`/
+  `.chip`-grundstil (flyttad från `vinkallare.html` till `tema.css`,
+  ADR 0019) av tre olika saker som alla ser likadana ut men beter sig
+  olika: filterchipsen ovan (länkar), vinformulärets valda taggar
+  (`<span>`/`<input type="checkbox">`-par, kryssrutan ÄR "ta bort"-
+  kontrollen - se nedan) och vinlistans egna, rent informativa
+  tagg-chips på korten (varken länk eller kontroll).
+- **`Wine.tags` (WINE-51) är en egen junction-tabell (`wine_tags`,
+  `wine_id`/`tag`), INGEN separat taggar-uppslagstabell** - samma "fri
+  text, normalisera inte i onödan"-princip som `location`/`grapes`.
+  `Wine.tags()` är ALDRIG `null` (till skillnad från de flesta andra
+  fälten) - `Wine.Builder.tags(...)` normaliserar `null` till en tom
+  `TreeSet` och lagrar VARJE tilldelning som en ny `TreeSet`, så
+  iterationsordningen är alfabetisk och deterministisk överallt
+  (vinlistans kort, vinformulärets chips, filterpanelen) utan att någon
+  anropsplats behöver sortera själv. `WineEntity.tags` är en
+  `@ElementCollection(fetch = FetchType.EAGER)` - EAGER av exakt samma
+  skäl som `owner` (se nedan): `open-in-view: false` stänger Hibernate-
+  sessionen så fort ett repository-anrop returnerar, och en lat samling
+  hade kastat `LazyInitializationException`. Ett eget Cucumber-scenario
+  (`vin-persistens.feature`) verifierar detta mot en RIKTIG Postgres,
+  inte bara `InMemoryWineRepository` - taggar lever i en helt annan
+  tabell än resten av vinet, så en tyst trasig mappning hade annars
+  bara synts i produktion. `WineService.distinctTags(owner)` härleder
+  filterpanelens kryssrutor OCH vinformulärets autocomplete-förslag från
+  samma källa (samtliga av ägarens vinets distinkta taggar) - ingen
+  cachning, precis som `originTree()`. **Autocompleten byggdes
+  ursprungligen (WINE-51) som en ren HTML `<datalist>` kopplad via
+  `list="..."` - visade sig i produktion (WINE-52) inte fungera alls i
+  mobila webbläsare** (iOS Safari saknar helt stöd för `<datalist>` på
+  textinputs, ett långvarigt, aldrig åtgärdat WebKit-beteende; Android
+  Chrome har historiskt haft inkonsekvent/opålitligt stöd). Ersatt av en
+  egen, enkel JS-dropdown (`vin-formular.html`) som beter sig identiskt
+  oavsett plattform - `<datalist id="tagg-forslag">` finns kvar i DOM:en,
+  men bara som en enkel, serverrenderad DATAKÄLLA som skriptet läser
+  `<option>`-värdena ur; inputen har inte längre ett `list`-attribut, så
+  webbläsaren renderar aldrig sin egen, opålitliga variant.
+
+### WINE-52 - tagg-autocompleten och synlighetstester (ur CLAUDE.md)
+
+  **Den EGNA dropdownen hade i sin tur ett eget klippningsfel, hittat av
+  en riktig användare EFTER att WINE-52 redan var mergad** (mvn verify
+  och samtliga Playwright-test var gröna ändå - se Kända fällor för den
+  generella lärdomen om `Locator.isVisible()`). `<ul id=
+  "tagg-forslagslista">` byggdes ursprungligen inne i "Taggar"-fältet,
+  positionerad `position: absolute` relativt fältet - men fältet är
+  sista raden i sin `.kort`, och `.kort` har `overflow: hidden` (för att
+  klippa runda hörn), vilket klippte bort större delen av listan oavsett
+  antal träffar. Löst genom att flytta `<ul>`:en till `<body>` i JS
+  (en gång vid sidladdning) och positionera den `position: fixed`,
+  beräknat från inputens `getBoundingClientRect()` vid varje visning
+  samt vid scroll/resize medan den är öppen - `position: fixed` klipps
+  inte av någon förälders `overflow`. Listan "flippar" dessutom till att
+  visas OVANFÖR inputen i stället för nedanför om utrymmet nedanför inte
+  räcker (vanligt eftersom "Taggar" ofta hamnar nära nederkanten av den
+  synliga ytan, särskilt på mobil) - höjden mäts genom att tillfälligt
+  visa listan och läsa dess faktiska (eventuellt max-height-begränsade)
+  höjd, ingen uppskattning.
+  **Tredje rundan på samma ställe (användarrapport efter att även den
+  fixen mergats: "visar bara 1 tagg"): listans höjd begränsades bara av
+  en FAST `max-height` (12rem), aldrig av det faktiskt lediga
+  utrymmet.** Rymdes listan varken ovanför eller nedanför renderades den
+  ändå i full höjd nedanför och spillde ut under skärmkanten/
+  tangentbordet - och `overflow-y: auto` hjälpte inte, eftersom den
+  scrollar inuti listans egen 12rem-box, inte inom resten av den synliga
+  ytan. `positioneraFörslag()` sätter därför numera också en DYNAMISK
+  `maxHeight` utifrån utrymmet på den valda sidan (med 12rem kvar bara
+  som tak), och väljer den sida som har MEST plats när ingen av dem
+  rymmer hela listan. Listans egen scrollposition sparas över
+  ompositioneringen (annars rycks användaren tillbaka mot listans början
+  varje gång sidan scrollas), och listans EGNA inre scroll-händelser
+  triggar inte en ompositionering alls.
+  **Förslag visas dessutom bara när användaren skrivit något** som
+  matchar en befintlig tagg - tidigare öppnades hela tagglistan redan på
+  fokus, vilket både var något annat än vad "autocomplete" utlovar
+  (användarens egna ord) och gjorde höjdproblemet värst möjligt: alla
+  taggar på en gång, på den minsta möjliga ytan.
+  **Två efterföljande granskningsfynd på samma funktion**, båda
+  åtgärdade: (1) bredden sätts numera FÖRE höjdmätningen i
+  `positioneraFörslag()` - listan ligger i `<body>` och är
+  shrink-to-fit mot viewporten tills bredden sätts, så en lång tagg som
+  ryms på en rad vid den bredden men radbryts vid inputens smalare bredd
+  mättes en rad för kort vid den allra första visningen (uppmätt:
+  296px mot 211px, en rad mot två). (2) Begränsningen sätts numera som
+  BARA det lediga utrymmet i stället för `min(uppmätt höjd, utrymmet)`,
+  via CSS-variabeln `--forslag-tillgangligt` som `max-height:
+  min(12rem, var(...))` läser - 12rem-talet finns därmed bara i CSS:en,
+  och en felmätt höjd kan inte längre klämma ihop boxen: mätningen styr
+  numera bara VILKEN SIDA listan öppnas åt, aldrig hur mycket som syns.
+  **Just det - att begränsningen numera är strukturellt oberoende av
+  mätningen - avslöjade i sin tur att `VinFormularIT`s ursprungliga
+  regressionstest för (1) i praktiken bara skyddar (2)**, hittat vid en
+  uppföljande granskning (PR #37) med en riktad negativ kontroll (bara
+  ordnings-fixen (1) återinförd, begränsnings-fixen (2) kvar - testet
+  förblev grönt). Testet döptes om
+  (`skaInteKlämmaIhopListanNärHöjdenMätsFelVidFörstaVisningen`) för att
+  spegla vad det FAKTISKT bevisar, och ett eget test tillkom för (1):
+  `skaVäljaDenSidaSomFaktisktRymmerListanVidEttGränsläge` verifierar
+  SIDVALET (inline `style.top`) vid ett uppmätt gränsläge där en felmätt
+  höjd väljer fel sida utan att det syns som avklippt innehåll (eftersom
+  (2) ändå begränsar till den valda sidans lediga utrymme) - en
+  påminnelse om att en förbättrad felhantering på ETT ställe kan tysta
+  ett annat tests förmåga att bevisa vad det påstår sig bevisa.
+  `markera()` (ArrowDown/ArrowUp) scrollar dessutom fram den markerade
+  posten med `scrollIntoView({block: 'nearest'})` - "scrolla inuti
+  listan" är ingen väg för den som navigerar med tangentbordet, och utan
+  det kunde användaren trycka Enter på en post hen aldrig sett.
+  **Samma story (WINE-52) gav taggchipsen (span/kryssruta-paret för en
+  redan tillagd tagg) samma stil som filterchipsen ovan** - den faktiska
+  skillnaden var INTE `.chips`/`.chip`-grundstilen (som redan delades,
+  se ADR 0019) utan att chippen renderade webbläsarens vanliga, synliga
+  kryssruta i stället för "tagg ×" som ren text. Chippen är numera en
+  `<label>` (inte en `<span>`) med kryssrutan visuellt dold via SAMMA
+  clip-teknik som `.filval`-inputen (tema.css) använder för sin dolda
+  `<input type="file">` - kryssrutan är fortfarande den faktiska "ta
+  bort"-kontrollen (kvar i tabbordningen, postas normalt), bara inte
+  synlig som en kryssruta; hela pillen är klickbar eftersom `<label>`
+  toggle:ar sin ihopkopplade kryssruta när den klickas var som helst.
+  Vinformulärets "Lägg till"-knapp för en ny tagg heter medvetet
+  **"Ny tagg", INTE någon text som innehåller "Lägg till"** - en
+  Playwright-strict-mode-krock mot huvudformulärets egen submit-knapp
+  (`ImportExportFlowIT`, som redan hade ett textbaserat
+  `button:has-text("Lägg till")`-locator-beroende) avslöjade att
+  Playwrights `has-text` är en delsträngsmatchning, inte en exakt
+  matchning - en första variant ("Lägg till tagg") löste INTE
+  kollisionen av det skälet.
+
+- **`Locator.isVisible()` är LIKA fel verktyg för ett element som klipps
+  bort av en FÖRÄLDERS `overflow: hidden`** - en annan variant av samma
+  grundproblem som föregående punkt, hittad av en riktig användare EFTER
+  att WINE-52 redan var mergad (mvn verify och alla Playwright-test hade
+  varit gröna). Ett `position: absolute`-barn som visuellt klipps bort av
+  en förälders `overflow: hidden` (t.ex. `.kort`, som använder det för
+  att klippa runda hörn) behåller sin egen, fullt normala,
+  icke-noll `getBoundingClientRect()` - `isVisible()` ser alltså
+  fortfarande "synlig" ut trots att ingen pixel av elementet faktiskt
+  målas för en riktig användare. Upptäck den klassen av fel genom att
+  fråga webbläsaren vad som FAKTISKT ritas på elementets egen
+  mittpunkt: `document.elementFromPoint(cx, cy)` ska vara elementet
+  själv (eller en anfader/ättling till det) - inte bara att elementets
+  bounding box har en area. Se `VinFormularIT.geometriskSynlig` för en
+  återanvändbar implementation. Den robusta FIXEN för själva klippningen
+  (inte bara testet som upptäcker den) är att flytta det klippta
+  elementet ur den klippande förälderns DOM-delträd (t.ex. till
+  `<body>` via JS) och positionera det `position: fixed`, beräknat från
+  källelementets `getBoundingClientRect()` - `position: fixed` klipps
+  inte av NÅGON förälders `overflow`, till skillnad från `absolute`.
+- **Ett flytande element (dropdown/popover) behöver en maxhöjd som
+  följer det LEDIGA utrymmet, inte bara en fast `max-height` i CSS - och
+  ett UI-test i en rymlig viewport kan aldrig avslöja att den saknas.**
+  Taggförslagens lista hade `max-height: 12rem` + `overflow-y: auto` och
+  såg därför korrekt ut i alla tester (som alla körde i rymliga
+  viewports): först när varken ytan ovanför eller nedanför rymde hela
+  listan renderades den i full höjd och spillde ut under skärmkanten,
+  med de överskjutande posterna helt oåtkomliga (listans overflow
+  scrollar inuti dess EGEN box, inte inom resten av skärmen). Testa den
+  här klassen av fel i en medvetet LÅG viewport, och scrolla dessutom
+  fram fältet till vyns MITT först: Playwrights egen
+  scroll-into-view lägger annars elementet vid vyns kant, där ena sidan
+  råkar ha gott om plats och buggen inte syns (verifierat: testet var
+  grönt mot den trasiga koden tills centreringen lades till). Två
+  följdfällor värda att komma ihåg när samma mönster byggs igen: en
+  ompositionering som nollställer `maxHeight` för att mäta om måste
+  spara och återställa elementets `scrollTop` (webbläsaren klämmer ihop
+  det när boxen tillfälligt växer), och en `scroll`-lyssnare i
+  capture-läge på `window` fångar även elementets EGNA inre scroll -
+  filtrera bort den, annars positioneras listan om mitt under att
+  användaren scrollar i den.
+- **`Locator.fill(...)` kan dölja ett fel som bara drabbar den FÖRSTA
+  gången något visas.** `fill` fokuserar fältet och skriver sedan
+  värdet, vilket ger TVÅ omgångar av fältets egna `focus`- och
+  `input`-hanterare - den andra omgången kör mot det tillstånd den
+  första hann sätta upp. Ett fel som bara finns vid den allra första
+  visningen (taggförslagens bredd-före-höjd-mätning) självläkte därför
+  innan assertionen ens hann köra, och testet var grönt mot den trasiga
+  koden. Uppmätt med en tillfällig probe som loggade varje
+  positionering: `bredd=296 styleWidth=` följt av `bredd=211
+  styleWidth=210.5px`. Öppna i stället med EN enda tangenttryckning
+  (`press("q")` på ett tecken som bara den avsedda posten innehåller) -
+  det är dessutom vad en riktig användare gör. Generellt: när ett fel
+  bara uppstår i ett elements första livscykel, kontrollera hur många
+  gånger hanterarna faktiskt kördes innan du litar på ett grönt test.
+
+### WINE-53 - markdown i chatten (ur CLAUDE.md)
+
+- **Assistentens svar tolkas som markdown och renderas som riktig HTML
+  (WINE-53)** - `WineChatAssistant.reply(...)` returnerar fri text som i
+  praktiken kommer kodad som markdown-syntax (rubriker, listor, fetstil,
+  kod) från Anthropics API; utan tolkning visades den rå syntaxen rakt av.
+  Ny `ChatMarkdownRenderer` (paketprivat, `web`-paketet,
+  [commonmark-java](https://github.com/commonmark/commonmark-java)) gör
+  själva omvandlingen; `ChatController.show(...)` bygger en egen,
+  paketprivat `ChatMessageView(role, content, html)` per meddelande
+  (samma "beräkna rendering-klara värden i controllern, inte i
+  mallen"-princip som `WineController`s fältetiketter) - `html` är bara
+  satt (icke-`null`) för ASSISTANT-meddelanden. **Användarens EGNA
+  meddelanden renderas medvetet INTE som markdown** - `chatt.html` visar
+  dem oförändrat som ren, escapad text (`th:text`) - bara assistentens
+  svar går via `th:utext` mot den förtolkade HTML:en.
+  **Säkerhetsaspekt, inte bara "installera ett markdown-bibliotek":**
+  assistentens svar är i grunden opålitlig indata (en extern tjänsts
+  textsvar, i teorin även påverkbar av en användares egna
+  chattmeddelanden via prompt-injektion) - CommonMark-specifikationen
+  tillåter annars rå HTML i källtexten (t.ex. en bokstavlig
+  `<script>`-tagg) att passera rakt igenom till utdatan oförändrad.
+  `ChatMarkdownRenderer` sätter både `escapeHtml(true)` (rå HTML i
+  källan blir escapad text i stället för körbar HTML - påverkar inte
+  den riktiga HTML:en renderaren själv genererar för rubriker/listor/
+  fetstil) och `sanitizeUrls(true)` (spärrar farliga länkscheman, t.ex.
+  `javascript:`, i markdown-länkar/-bilder) - verifierat både i ett
+  fristående enhetstest (`ChatMarkdownRendererTest`) och i
+  `ChatControllerTest`. **En egen `UrlSanitizer` ersätter dessutom
+  CommonMarks `DefaultUrlSanitizer` rakt av** (samma story, tillagt
+  efter en oberoende granskning som pekade ut kvarvarande `data:`-
+  länkar EFTER att den ursprungliga XSS-hårdningen redan var
+  verifierad) - `DefaultUrlSanitizer` tillåter annars även
+  `data:`-scheman (rimligt för ett allmänt markdown-bibliotek, t.ex.
+  inbäddade base64-bilder), vilket här bara är en kvarvarande, svag
+  nätfiskevektor (`data:text/html,<falsk inloggningssida>`, öppnad i
+  webbläsarens egen unika opaka origin - ingen session-/XSS-risk i sig,
+  eftersom den inte kan komma åt appens riktiga cookies/session) utan
+  någon motsvarande legitim användning i just den här chatten
+  (assistenten är rent textbaserad, renderar aldrig bilder) att väga
+  mot. `data:` spärras därför helt, för både länkar och bilder. Bara
+  kärnspecifikationen används (ingen GFM-tabellextension) - tillräckligt
+  för det assistenten faktiskt skriver, och håller det nya beroendet
+  minimalt i linje med projektets övriga, medvetet få beroenden.
+  `chatt.html` fick egna, scopeade CSS-regler för det renderade
+  innehållet (`.meddelande-innehall h1-h3/p/ul/ol/li/blockquote/pre/
+  code`) - `white-space: pre-wrap` (som tidigare låg på hela `.meddelande`
+  och bevarade användarens egna radbrytningar) flyttades till en egen
+  `.meddelande-text`-klass som bara ligger på användarens meddelande-
+  `<span>`, eftersom assistentsvarets riktiga HTML-block redan hanterar
+  sina egna radbrytningar.
+  **Ytterligare ett granskningsfynd (samma story, PR #38): en "soft
+  break" (en enskild `\n` UTAN blankrad - ett mycket troligt
+  LLM-svarsmönster, t.ex. flera vinförslag på var sin rad utan
+  markdown-punktlista) renderades av CommonMark som en bokstavlig `\n`
+  rakt i HTML-källkoden, inte som `<br>`.** Utan `.meddelande-innehall`s
+  `white-space: pre-wrap` (borttagen enligt föregående stycke) kollapsade
+  webbläsarens standardläge (`white-space: normal`) då flera på varandra
+  följande textrader till EN sammanhängande mening - en funktionell
+  regression jämfört med läget innan WINE-53, inte bara en kvarstående
+  brist. Fixat med `.softbreak("<br />\n")` i `ChatMarkdownRenderer`s
+  `HtmlRenderer`-builder. **Testfälla värd att komma ihåg om samma
+  mönster (radbrytning måste synas visuellt, inte bara i markupen)
+  byggs igen:** `Element.getClientRects()` ger bara EN rektangel för ett
+  block-element som `<p>` (dess egen border box, oavsett hur många
+  visuella rader innehållet faktiskt bryts över) - fel verktyg för att
+  verifiera att en `<br>` faktiskt syns som en radbrytning. En `Range`
+  som spänner över elementets INNEHÅLL
+  (`document.createRange(); range.selectNodeContents(el)`) ger däremot
+  en rektangel per visuell radbox, samma teknik webbläsare själva
+  använder för textmarkeringar - `ChattFormIT.
+  skaVisaFleraTextraderPåSkildaYPositionerEfterMjukRadbrytningUtanBlankrad`
+  visar mönstret. Ge även akt på att flera boxfragment (text OCH den
+  efterföljande `<br>`) kan dela exakt samma Y-position inom en och
+  samma rad - `distinct()` på den avlästa listan innan den jämförs,
+  annars ger jämförelsen falska antal.
+
+### WINE-55 (med uppföljning i WINE-56) - minnet för filtrering (ur CLAUDE.md)
+
+**Vinlistans ÖVRIGA filtrering (sökterm, sortering, vintyp, ursprung,
+taggar - INTE `minQuantity`, se ovan) minns sig kvar för HELA
+webbläsarsessionen sedan WINE-55/[ADR 0023](docs/adr/0023-session-scoped-filter-memory.md),
+i `HttpSession` - inte i databasen.** `WineController.resolveFilter(...)`
+avgör hur en `GET /`-request ska tolkas: en request som bär `sort`
+och/eller `direction` (vilket verktygsradens formulär och chipsens
+borttagningslänkar ALLTID gör, se ADR 0008, oavsett vilket enskilt fält
+som egentligen ändrades) betraktas som en FULLSTÄNDIG, avsiktlig
+beskrivning av hela filtreringen och ERSÄTTER hela det ihågkomna
+tillståndet på en gång - annars hade det varit omöjligt att avmarkera
+den sista kryssrutan i en facett (en tom uppsättning kryssrutor går
+inte att skilja från "facetten nämns inte alls" i en vanlig HTML-
+formulärinskickning). En request UTAN `sort`/`direction` (en bar `/`,
+t.ex. efter `redirect:/` från addWine/saveEdit/deleteWine, eller en
+klickad "Avbryt"-länk) slår i stället ihop varje enskilt fält FÖR SIG:
+ett explicit satt fält åsidosätter bara sitt eget ihågkomna värde
+(exakt samma princip som `minQuantity` redan följer), ett frånvarande
+fält faller tillbaka på sessionens minne. `/?reset=true` (satt av
+"Rensa filter"/"Rensa sökning och filter"-länkarna i vinkallare.html,
+i stället för en bar `/` de tidigare pekade på) tömmer minnet helt -
+utan den signalen hade länkarna bara återställt exakt det filter de
+skulle ta bort, eftersom en bar `/` annars läser minnet i stället för
+att tömma det. En ny session (ny inloggning) startar alltid om från
+kodens vanliga standardvärden, precis som innan WINE-55.
+**Granskningsfynd från WINE-55, åtgärdat i WINE-56:** `reset=true`
+tömde tidigare minnet och returnerade rakt av standardvärdena, UTAN att
+tillämpa några explicita queryparametrar som skickades med på SAMMA
+request - vilket gjorde det omöjligt att kombinera en nollställning med
+en egen, explicit parameter i ett och samma anrop. `resolveFilter`
+behandlar numera `reset=true` som "utgå från standardvärdena i stället
+för sessionens minne" och applicerar därefter övriga explicita
+parametrar på exakt samma sätt som den vanliga fält-för-fält-grenen -
+de två befintliga "Rensa"-länkarna (som aldrig bär några andra
+parametrar) beter sig oförändrat. Se
+[ADR 0024](docs/adr/0024-chat-wine-mention-links.md) för den
+konkreta anropsplatsen som krävde det (AI-chattens "visa dessa viner"-
+länk, se nedan).
+
+### WINE-56 - vinnamnslänkar i chatten (ur CLAUDE.md)
+
+- **Assistentsvaret länkar till nämnda viner i vinlistan (WINE-56, se
+  [ADR 0024](docs/adr/0024-chat-wine-mention-links.md)).** Ny
+  `ChatWineMentionLinker` (paketprivat, `web`-paketet) körs MELLAN
+  markdown-parsning och HTML-rendering (`ChatMarkdownRenderer` fick
+  `parse`/`render` uppdelade som två steg för det, delar samma
+  `Parser`/`HtmlRenderer`-instanser som `toSafeHtml` för att inte drifta
+  isär säkerhetsinställningarna) - matchar den inloggade ägarens
+  FAKTISKA vinnamn (`WineService.listWines(owner)`, hämtade av
+  `ChatController.show`) mot det redan tolkade syntaxträdet, EXAKT
+  (skiftlägesokänsligt, ordgränsmedvetet, längsta match vinner vid
+  överlapp). Går via en `AbstractVisitor` som medvetet INTE descenderar
+  in i en redan existerande länk - text som redan är en del av en länk
+  eller ett kodstycke i svaret länkas alltså aldrig om (ett kodstycke
+  har ingen egen textnod att träffa över huvud taget). Varje matchning
+  slås in i en riktig länknod; nämns minst ett vin läggs en avslutande
+  stycke-nod till sist i syntaxträdet med en samlingslänk
+  (`/?reset=true&name=<vinnamn>...`, en per DISTINKT nämnt vin,
+  alfabetiskt) till den nya `names`-facetten (se ovan). Kräver att
+  `reset=true` faktiskt tillämpar medskickade `name`-parametrar på
+  samma request - se granskningsfyndet i "Vinlistans filtrering minns
+  sig kvar" ovan.
+  **Två buggar hittade av en riktig användare EFTER att WINE-56 redan
+  var mergad, båda åtgärdade utan eskalering (samma mönster mergad
+  funktionalitet, ny buggfixrunda):**
+  1. **Den enskilda mention-länken byggde ursprungligen en
+     fritextsökning (`/?reset=true&search=<vinnamn>`), inte samma
+     `names`-facett som samlingslänken.** Gav en missvisande,
+     "+"-mellan-orden-uppdelad filterchip (`WineController.
+     searchTermLabel`, en etikett avsedd för det allmänna sökfältets
+     OCH-semantik) för flerordiga vinnamn, i stället för samma rena chip
+     som samlingslänken redan visade för exakt samma vin. Fixat genom
+     att byta `ChatWineMentionLinker.searchLinkFor` till att bygga
+     `/?reset=true&name=<vinnamn>` - vinnamnet är redan känt EXAKT, så
+     det finns ingen anledning att gå via den bredare sökningen.
+  2. **Matchningen missade en fullständig, längre frasmatchning när
+     assistentens svarstext skrev en apostrof i en ANNAN Unicode-variant
+     än den som faktiskt låg lagrad i `Wine.name`** (typografisk `’`
+     U+2019 kontra rak `'` U+0027 - ett vanligt LLM-textgenererings-
+     beteende) - den exakta `regionMatches`-jämförelsen misslyckades då
+     redan vid startpositionen för den fullständiga frasen, och en
+     kortare, oavsiktlig delfras länkades i stället. Fixat med en egen
+     `normalizeApostrophes` (en snäv, uppräknad grupp apostrofvarianter,
+     INTE ett brett Unicode-normaliseringsschema) som BARA används för
+     själva jämförelsen (en normaliserad kopia av både text- och
+     kandidatsträngarna, tecken-för-tecken så positionerna förblir
+     oförändrade) - den TEXT som faktiskt visas i länken hämtas alltid
+     ur den ONORMALISERADE originaltexten, så assistentens ordagranna
+     formulering syns oförändrad.
+  3. **Kodgranskningsfynd på fix 2, innan den ens hunnit mergas:** javadoc-
+     kommentaren som motiverade att ordgränskontrollen kunde köras mot den
+     ONORMALISERADE texten påstod att "apostrofvarianter är aldrig
+     bokstäver/siffror" - fel för `ʼ` (U+02BC, "modifier letter
+     apostrophe"), vars Unicode-kategori är "Letter, modifier" och som
+     alltså RÄKNAS som en bokstav av `Character.isLetterOrDigit(...)`,
+     till skillnad från de andra fem apostrofvarianterna. Ett vinnamn som
+     börjar med apostrof (t.ex. `"'a Rina Etna Rosso"`, ett riktigt vinnamn
+     i samlingen) nämnt med just den varianten, direkt intill ett
+     föregående ord utan mellanslag, klassades då felaktigt som "mitt i ett
+     ord" och länkades aldrig, helt tyst. Fixat genom att låta
+     gränskontrollen behandla en apostrofvariant som ett icke-ordtecken
+     oavsett dess egen Unicode-kategori, konsekvent med hur
+     `normalizeApostrophes` redan behandlar de sex varianterna som
+     likvärdiga överallt annars.
+  4. **Ett tredje buggfynd, återigen av en riktig användare efter merge:**
+     ett kortare vinnamn som är ett exakt ORD-FÖR-ORD-PREFIX av ett längre
+     (samma inledande ord, t.ex. `"Etna Bianco"` som inleder
+     `"Etna Bianco Superiore"` - båda riktiga vinnamn i samlingen) kunde
+     länkas felaktigt, avkortat, när assistentens text klistrade något
+     direkt på slutet av det längre namnet utan mellanslag (en svensk
+     böjningsändelse eller en hopklistrad årgång är typiska LLM-
+     svarsmönster). `findMatches` provade tidigare kandidaterna längst
+     först VID VARJE STARTPOSITION och föll, om den längsta kandidatens
+     EGEN slutgräns misslyckades, tillbaka på nästa (kortare) kandidat i
+     listan - men just när den kortare kandidaten råkar sluta exakt på det
+     redan existerande mellanslaget mellan de två orden i det längre
+     namnet fick DEN kandidaten en giltig gräns där, trots att hela
+     sekvensen egentligen är samma sammanhängande omnämnande av det längre
+     vinet. Fixat genom att ta bort just den reservlösningen:
+     `findMatches` avgör nu, vid varje startposition, matchningen enbart
+     utifrån den LÄNGSTA kandidat vars innehåll stämmer - om just den
+     kandidatens egen gräns misslyckas skapas ingen länk alls för
+     omnämnandet (samma "hellre ingen länk än en felaktig"-princip som
+     redan gällde för fix 1/2 ovan), och skanningen hoppar förbi HELA den
+     kandidatens längd innan den fortsätter - både korrekt och effektivare
+     än den tidigare tecken-för-tecken-vidareskanningen genom en redan
+     avvisad kandidats span.
+  5. **Ett fjärde buggfynd i produktion, i praktiken olösligt att återskapa
+     lokalt eller med syntetiska testdata förrän en riktig export av
+     användarens faktiska data faktiskt inspekterades (`Vinlista-
+     gällande.xlsx`s `xl/sharedStrings.xml`, `xml:space="preserve"`
+     avslöjade ett avslutande mellanslag i det lagrade vinnamnet
+     `"Contrada Volpare Etna Bianco Superiore "`).** Ett sådant
+     skräp-mellanslag gjorde att den fullständiga, korrekta frasens EGEN
+     slutgräns misslyckades så fort assistentens svarstext (helt naturligt)
+     inte hade ett mellanslag före ett efterföljande skiljetecken -
+     `findMatches` hittade då i stället en helt annan, kortare, men fullt
+     giltig delsträng av frasen (`"Etna Bianco"`, ett eget, separat vinnamn
+     i samlingen) och länkade fel vin. Notera att detta INTE är samma bugg
+     som fix 4 ovan (den bygger på att en KORTARE kandidat råkar sluta på
+     ett mellanslag som finns I den längre frasen - här är det den LÄNGRE
+     kandidatens egen lagrade sträng som har ett extra tecken texten aldrig
+     innehåller). Löst genom trimning på TRE ställen samtidigt, inte bara
+     vid matchningen: `ChatWineMentionLinker.linkMentions` trimmar nu
+     kandidatlistan (`wineNames`) innan den bygger `Candidate`-objekten -
+     `Candidate.name()` (och därmed även länkens `name=`-värde) är alltså
+     redan trimmat. `WineController.applyFormFields` trimmar `name` innan
+     det sparas, så att nya skräp-mellanslag inte kan uppstå vid vanlig
+     inmatning (Excel-importens `WineRowParser.text(...)` trimmade redan
+     sedan tidigare). `WineService.search(...)`s namnfacett trimmar det
+     LAGRADE `wine.name()`-värdet vid jämförelsen (och
+     `SearchCriteria.Builder.names(...)` trimmar symmetriskt de inkommande
+     värdena) - eftersom redan existerande, sparad data kan ha
+     skräp-mellanslag oavsett hur väl framtida inmatning trimmas.
+     Regressionstestet i `ChatWineMentionLinkerTest` återskapar det exakta
+     produktionsscenariot (kandidatlistan innehåller det avslutande
+     mellanslaget, texten gör det inte).
+
+### WINE-63 - fail-closed i inställningarna (ur CLAUDE.md)
+
+Settings-POST-vägarna använder numera `CurrentUser.find` (fail-closed, WINE-63; `FailClosedRoutesTest`), och `WineController.interpretLabel` slår upp användaren FÖRE det betalda LLM-anropet. Regel: ingen extern tjänst eller skrivning före första `CurrentUser`-uppslaget.
+
+### WINE-64 - null-ägare (ur CLAUDE.md)
+
+transaktion: `ConversationRepository.deleteAllByOwner` (meddelanden före
+konversationer) -> `WineRepository.deleteAllByOwner` (via entiteterna, så
+Hibernate tar `wine_tags`) -> `UserRepository.deleteById`. `deleteAllByOwner`
+tar INTE null (kastar) - ett null hade raderat allas data. Sedan WINE-64
+gäller det ALLA owner-metoder i `WineRepository`/`ConversationRepository`
+(både in-memory- och JPA-adaptrarna): den gamla WINE-13-konventionen "null =
+oscopeat = alla användares data" är borttagen, ett null-owner kastar
+`NullPointerException`. Tester måste ha en riktig ägare (`StepSupport.OWNER`
+i in-memory-scenarier) och städar per ägare - det finns medvetet ingen
+oscopead väg på produktionsporten.
+
+**`CurrentUser` är FAIL-CLOSED:** `owner`/`find` kastar
+`AuthenticationCredentialsNotFoundException` (-> 302 till /login) om
+användaren inte finns i databasen, i stället för det gamla `.orElse(null)`.
+Före WINE-64 betydde ett null-ägarargument "oscopeat" (ALLA användares
+viner) i service-/repositorylagret, så en tyst null från `CurrentUser` var
+ett dataläckage; nu kastar repositoryna i stället (djupförsvar), men nya
+anropsplatser får aldrig själva falla tillbaka på null.
+
+### WINE-84 - historiken ut ur CLAUDE.md, README rättad (2026-12-30)
+
+CLAUDE.md hade vuxit till drygt 100 kB, till stor del berättelser om enskilda buggar, och
+importerade dessutom hela devloggen med `@`, trots att båda filerna sa att den inte laddades
+automatiskt. Importen togs bort, berättelserna flyttades hit (se avsnittet ovan) och regeln
+"historik hamnar i devloggen, aldrig i CLAUDE.md" skrevs in där och i utvecklar-agentens
+instruktion. Några inaktuella uppgifter rättades på vägen (antalet fält i `Wine`, importens
+dubblettstrategi, ett borttaget htmx-anrop). README:s datamodell kontrollerades mot kolumnerna i
+en tom Postgres 16 efter en appstart. En äldre databas kan ha andra typer än en ny, eftersom
+`ddl-auto: update` inte ändrar befintliga kolumner.
+
+Devloggen bröts ursprungligen ut ur CLAUDE.md 2026-08-06. Två småsaker ströks ur chattavsnittet
+utan att flyttas ovan: att EAGER-laddningen av ägare och konversation gjordes redan från början
+eftersom fällan var känd, och att hamburgarmenyn ersatte en direkt kugghjulslänk till
+Inställningar.
