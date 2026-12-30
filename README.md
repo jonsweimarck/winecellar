@@ -28,7 +28,7 @@ Domänlagret är tunt - inga affärsregler att skydda, se
 [ADR 0001](docs/adr/0001-thin-domain-layer.md). `WineService` har en
 enda `save`-metod för både tillägg och redigering.
 
-`Wine` har 24 fält och byggs alltid via `Wine.builder()...build()`
+`Wine` har 26 fält och byggs alltid via `Wine.builder()...build()`
 (eller `vin.toBuilder()...build()` för ändringar), aldrig via en
 positionell konstruktor - se [ADR 0003](docs/adr/0003-wine-builder-pattern.md).
 
@@ -59,29 +59,29 @@ Tabell `wines`:
 |---|---|---|
 | id | `bigserial` PK | |
 | owner_id | `bigint` FK → `users.id`, **NOT NULL** | Se "Flera användare" nedan |
-| wine_type | `text` + `CHECK`, nullable | Enum: RED, WHITE, ROSE, ORANGE, SPARKLING, FORTIFIED |
-| country | `text`, nullable | |
+| wine_type | `varchar(255)` + `CHECK`, nullable | Enum: RED, WHITE, ROSE, ORANGE, SPARKLING, FORTIFIED |
+| country | `varchar(255)`, nullable | |
 | region | `text`, nullable | |
 | subregion | `text`, nullable | |
 | grapes | `text`, nullable | Fritext |
-| producer | `text`, nullable | |
-| name | `text`, **NOT NULL** | Ett av de två obligatoriska fälten |
-| vintage | `smallint`, nullable | `Integer` i Java |
+| producer | `varchar(255)`, nullable | |
+| name | `varchar(255)`, nullable | Ett av de två obligatoriska fälten (kravet ställs av appen, inte av databasen) |
+| vintage | `integer`, nullable | `Integer` i Java |
 | image | `bytea`, nullable | Vinetikett |
-| image_mime_type | `text`, nullable | T.ex. `image/jpeg` |
+| image_mime_type | `varchar(255)`, nullable | T.ex. `image/jpeg` |
 | purchase_date | `date`, nullable | |
 | price | `numeric(10,2)`, nullable | |
 | quantity | `integer`, **NOT NULL** | `int` i Java, se [ADR 0016](docs/adr/0016-quantity-also-mandatory.md) |
 | purchase_reason | `text`, nullable | |
 | tasting_notes | `text`, nullable | |
 | own_rating | `text`, nullable | Fri text, se "Domänmodell" nedan |
-| systembolaget_product_number | `text`, nullable | |
+| systembolaget_product_number | `varchar(255)`, nullable | |
 | systembolaget_description | `text`, nullable | |
 | munskankarna_review | `text`, nullable | Egennamn (Munskänkarna) |
-| munskankarna_rating | `text` + `CHECK`, nullable | 29 fasta värden, se `Rating` |
+| munskankarna_rating | `varchar(255)` + `CHECK`, nullable | 29 fasta värden, se `Rating` |
 | vivino_rating | `numeric(2,1)`, nullable | |
 | other_reference | `text`, nullable | |
-| location | `text`, nullable | Fritext (Låda 1, Öppen, etc.) |
+| location | `varchar(255)`, nullable | Fritext (Låda 1, Öppen, etc.) |
 | search_vector | `tsvector`, triggerunderhållen | Se "Filtrering, sökning och sortering" |
 | created_at, updated_at | `timestamptz` | Inte byggda ännu |
 
@@ -111,13 +111,15 @@ för varför `name` och `quantity` är de enda obligatoriska fälten.
 
 ### Flera användare
 
-Tabell `users` (`id`, `username` unik, `hashed_password`, `created_at`,
+Tabell `users` (`id`, `username` unik, `password_hash`, `created_at`,
 `default_min_quantity_filter`) - varje `wines`-rad har exakt en ägare
 (`owner_id`), och en inloggad användare ser och kan bara ändra sin egen
 lista. Se [ADR 0013](docs/adr/0013-multi-user-accounts.md).
 `default_min_quantity_filter` (default 1) är vinlistans sparade "Antal
 flaskor minst"-standardval, satt i Inställningar - se "Filtrering,
-sökning och sortering" nedan. `is_admin` (boolean, NOT NULL, default
+sökning och sortering" nedan. `own_rating_from_scale` (boolean, NOT NULL,
+default false) styr om "Eget betyg" väljs ur munskänkarnas skala eller skrivs
+fritt, satt i Inställningar. `is_admin` (boolean, NOT NULL, default
 false) markerar en admin - se "Admin" under Säkerhet. `last_login_at`
 (`timestamptz`, NOT NULL) är senaste lyckade inloggning (formulär eller
 "håll mig inloggad"; sätts till `created_at` vid registrering) - visas på
@@ -361,6 +363,8 @@ användarnamn (delsträng, oavsett versaler). Tiden visas i UTC.
 
 I övrigt loggas bara genomförda handlingar. Raderna finns kvar när en användare raderas, och gallras inte.
 
+### Håll mig inloggad och API-nyckeln
+
 Inloggningssidan har en "håll mig inloggad"-kryssruta (hash-baserad
 remember-me, se [ADR 0020](docs/adr/0020-remember-me-hash-based.md)) -
 signeringsnyckeln sätts via `WINECELLAR_REMEMBER_ME_KEY` i produktion
@@ -392,9 +396,8 @@ mvn verify
 
 Kör enhetstester/webblagertester (JUnit 5 + AssertJ + MockMvc, via
 Surefire) och acceptanstester (Cucumber, via `CucumberIT`, Failsafe).
-Persistensscenariot (`vin-persistens.feature`) och
-`WineListResponsiveIT` (Playwright) startar egna Postgres-instanser via
-Testcontainers - kräver en körande Docker-daemon oavsett om
+IT-klasserna delar en enda Postgres-container, startad via Testcontainers
+(`support/SharedPostgres`) - kräver en körande Docker-daemon oavsett om
 docker-compose-databasen ovan är igång.
 
 Playwright kräver att webbläsarbinärerna är installerade lokalt (och

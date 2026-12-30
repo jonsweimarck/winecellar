@@ -171,11 +171,9 @@ public class WineService {
     }
 
     /**
-     * Ökar antalet flaskor på ett redan sparat vin med `amount` - används
-     * av bulkimportens "öka antal"-dubblettstrategi (WINE-25), där varje
-     * importerad rad kan representera fler än en flaska. Att tidigare
-     * återanvända increaseQuantity(...) (som alltid lade till exakt 1)
-     * för bulkimporten gav fel sluttal - se WINE-28/ADR 0016.
+     * Ökar antalet flaskor på ett redan sparat vin med `amount`. Anropas
+     * i dag bara via increaseQuantity(...) ovan; bulkimporten ökar inte
+     * antal på dubbletter (se ADR 0018).
      */
     public Wine increaseQuantityBy(WineId id, UserId owner, int amount) {
         Wine existing = wineRepository.findByIdAndOwner(id, owner)
