@@ -46,6 +46,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,7 +81,7 @@ public class WineController {
         return WineLimits.MAX_TAGS;
     }
 
-    /** WINE-75: NUL tas bort ur inskickade textvärden. Taggarna läses förbi editorn, se normalizeTags. */
+    /** WINE-75: NUL tas bort ur inskickade textvärden. Det unsplitValues läser går förbi editorn. */
     @InitBinder
     void removeNul(WebDataBinder binder) {
         binder.registerCustomEditor(String.class, new PropertyEditorSupport() {
@@ -120,11 +121,7 @@ public class WineController {
             @RequestParam(required = false) SortField sort,
             @RequestParam(required = false) SortDirection direction,
             @RequestParam(required = false) Set<String> wineType,
-            @RequestParam(required = false) Set<String> country,
-            @RequestParam(required = false) Set<String> region,
-            @RequestParam(required = false) Set<String> subregion,
-            @RequestParam(required = false) Set<String> tag,
-            @RequestParam(required = false) Set<String> name,
+            @RequestParam MultiValueMap<String, String> params,
             @RequestParam(required = false) String minQuantity,
             @RequestParam(required = false) String reset,
             @RequestHeader(value = "HX-Request", required = false) String hxRequest,
@@ -132,12 +129,33 @@ public class WineController {
             Model model, Authentication authentication) {
         User currentUser = CurrentUser.find(authentication, userRepository);
         RememberedFilter filter = resolveFilter(
-                request, reset, search, sort, direction, wineType, country, region, subregion, tag, name);
+                request, reset, search, sort, direction, wineType,
+                filterValues(params, "country"), filterValues(params, "region"), filterValues(params, "subregion"),
+                filterValues(params, "tag"), filterValues(params, "name"));
         populateWineListModel(
                 model, filter.search(), filter.sort(), filter.direction(),
                 filter.wineType(), filter.country(), filter.region(), filter.subregion(), filter.tag(), filter.name(),
                 minQuantity, currentUser);
         return "true".equals(hxRequest) ? "vinkallare :: lista" : "vinkallare";
+    }
+
+    /**
+     * Parameterns värden som de skickades, eller null om den saknas (WINE-77/WINE-80): bundna till en
+     * samling delar Spring ett ensamt värde vid kommatecken, och taggar, ursprung och vinnamn får
+     * innehålla komma.
+     */
+    private static List<String> unsplitValues(MultiValueMap<String, String> params, String param) {
+        List<String> values = params.get(param);
+        return values == null ? null : values.stream().map(WineLimits::withoutNul).toList();
+    }
+
+    /** En filterfacetts valda värden. Ett ensamt tomt värde ({@code ?tag=}) betyder inget valt. */
+    private static Set<String> filterValues(MultiValueMap<String, String> params, String param) {
+        List<String> values = unsplitValues(params, param);
+        if (values == null) {
+            return null;
+        }
+        return values.equals(List.of("")) ? Set.of() : new LinkedHashSet<>(values);
     }
 
     private static final String SESSION_KEY_REMEMBERED_FILTER = "rememberedWineFilter";
@@ -598,7 +616,7 @@ public class WineController {
                 name, wineType, producer, country, region, subregion, grapes, vintage,
                 purchaseDate, price, quantity, purchaseReason, tastingNotes, ownRating,
                 systembolagetProductNumber, systembolagetDescription, munskankarnaReview,
-                munskankarnaRating, vivinoRating, otherReference, location, form.get("tags")
+                munskankarnaRating, vivinoRating, otherReference, location, unsplitValues(form, "tags")
         );
         if (!errors.isEmpty()) {
             return renderInvalidForm(model, builder.owner(owner).build(), null, errors, image, owner, authentication);
@@ -758,7 +776,7 @@ public class WineController {
                 name, wineType, producer, country, region, subregion, grapes, vintage,
                 purchaseDate, price, quantity, purchaseReason, tastingNotes, ownRating,
                 systembolagetProductNumber, systembolagetDescription, munskankarnaReview,
-                munskankarnaRating, vivinoRating, otherReference, location, form.get("tags")
+                munskankarnaRating, vivinoRating, otherReference, location, unsplitValues(form, "tags")
         );
         if (!errors.isEmpty()) {
             return renderInvalidForm(model, wine.build(), existing.name(), errors, image, owner, authentication);
@@ -807,10 +825,8 @@ public class WineController {
      * `munskankarnaRating`, som fortfarande tolkas som ett `Rating`-namn.
      *
      * `tags` (WINE-51): vin-formular.html postar en kryssruta per tagg
-     * (`name="tags"`). Värdena tas emot oomvandlade ur formuläret (WINE-77):
-     * bundna till en samling delar Spring ett ensamt värde vid kommatecken,
-     * och en tagg får innehålla komma. normalizeTags rensar och
-     * deduplicerar.
+     * (`name="tags"`). Värdena läses med {@link #unsplitValues}, och
+     * normalizeTags rensar och deduplicerar.
      */
     private static Wine.Builder applyFormFields(
             Wine.Builder builder, WineFormErrors errors,
@@ -880,7 +896,6 @@ public class WineController {
         }
         Set<String> normalized = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         tags.stream()
-                .map(WineLimits::withoutNul)
                 .map(String::trim)
                 .filter(t -> !t.isBlank())
                 .forEach(normalized::add);
