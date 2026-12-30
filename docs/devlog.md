@@ -1237,3 +1237,11 @@ blev 1899-12-31), och text försvann tyst. Nu är allt utom en tom cell och ett 
 datumformaterad cell ett radfel. Känd, äldre begränsning: POI skriver ett datum före 1900 som -1,
 så ett sådant exporterat datum kan inte importeras igen. 1899-12-31 skrivs som 0 och kunde
 importeras tidigare, men avvisas nu.
+
+### WINE-83 - inköpsdatum från 1900-01-01 (2026-12-30)
+
+Formuläret godtog år 1 och uppåt, så en export kunde innehålla ett datum som importen avvisar.
+Nu gäller samma gräns (`WineLimits`) i formuläret och vid import. Redan sparade äldre datum
+migreras inte: de rättas vid nästa redigering. "Öka antal" vid dubblett validerar inte om vinet
+och lämnar datumet orört. Datumfältet har inget `min`-attribut, så att felet kommer från servern
+på svenska och inte som webbläsarens egen bubbla.

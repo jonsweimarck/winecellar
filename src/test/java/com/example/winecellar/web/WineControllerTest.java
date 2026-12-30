@@ -2602,7 +2602,7 @@ class WineControllerTest {
             }
             assertThat(inputTag(html, "quantity")).contains("min=\"0\"").contains("value=\"100001\"");
             assertThat(inputTag(html, "purchaseDate")).contains("type=\"date\"");
-            assertThat(html).contains("Ange ett giltigt datum (ÅÅÅÅ-MM-DD)");
+            assertThat(html).contains("Ange ett giltigt datum mellan 1900-01-01 och 9999-12-31 (ÅÅÅÅ-MM-DD)");
         }
 
         @Test

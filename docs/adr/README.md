@@ -66,3 +66,4 @@ WINE-36).
 | [0030](0030-static-and-dependency-analysis-tools.md) | Analysverktygen är Dependabot, CodeQL, OSV-Scanner och SpotBugs med FindSecBugs | Accepted (rapporterande läge ändrat av [0031](0031-merge-gate-for-tests-and-security-findings.md)) |
 | [0031](0031-merge-gate-for-tests-and-security-findings.md) | Misslyckade tester och allvarliga fynd som en ändring själv inför stoppar en merge | Accepted |
 | [0032](0032-audit-log.md) | Auditlogg över användarnas handlingar i en egen tabell | Accepted |
+| [0033](0033-excel-limits-purchase-date.md) | Vad Excel kan lagra begränsar vad appen godtar, och importen gissar inte datum | Accepted |

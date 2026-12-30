@@ -124,7 +124,8 @@ final class WineFormErrors {
             } catch (DateTimeParseException e) {
                 // samma besked som för ett årtal utanför gränserna
             }
-            throw new InvalidValue("Ange ett giltigt datum (ÅÅÅÅ-MM-DD).");
+            throw new InvalidValue("Ange ett giltigt datum mellan " + WineLimits.MIN_PURCHASE_DATE
+                    + " och " + WineLimits.MAX_PURCHASE_DATE + " (ÅÅÅÅ-MM-DD).");
         });
     }
 

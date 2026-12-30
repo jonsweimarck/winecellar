@@ -231,12 +231,12 @@ public final class WineRowParser {
                     + "formatera cellen som datum och skriv in datumet igen, eller lämna cellen tom");
         }
         // POI ger null för negativa tal. I 1900-systemet ger tal under 1 datum i 1899, medan 0 i
-        // 1904-systemet är 1904-01-01.
+        // 1904-systemet är 1904-01-01. Gränsen gäller det tolkade datumet.
         LocalDateTime dateTime = cell.getLocalDateTimeCellValue();
-        if (dateTime == null || dateTime.getYear() < 1900 || !WineLimits.purchaseDateFits(dateTime.toLocalDate())) {
+        if (dateTime == null || !WineLimits.purchaseDateFits(dateTime.toLocalDate())) {
             throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1)
-                    + ": inköpsdatumet är inget giltigt datum - skriv in ett datum mellan 1900-01-01 och "
-                    + WineLimits.MAX_YEAR + "-12-31");
+                    + ": inköpsdatumet är inget giltigt datum - skriv in ett datum mellan "
+                    + WineLimits.MIN_PURCHASE_DATE + " och " + WineLimits.MAX_PURCHASE_DATE);
         }
         return dateTime.toLocalDate();
     }

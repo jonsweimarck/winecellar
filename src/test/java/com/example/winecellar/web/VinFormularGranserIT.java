@@ -68,11 +68,26 @@ class VinFormularGranserIT extends SharedPostgres {
         assertThat(saved.vintage()).isEqualTo(9999);
         assertThat(saved.purchaseDate()).isEqualTo(LocalDate.of(9999, 12, 31));
 
-        mockMvc.perform(atTheLimit(post("/wines/{id}/redigera", saved.id().value()), text, "0001-01-01"))
+        mockMvc.perform(atTheLimit(post("/wines/{id}/redigera", saved.id().value()), text, "1900-01-01"))
                 .andExpect(redirectedUrl("/"));
 
         assertThat(wineService.findById(saved.id(), owner).orElseThrow().purchaseDate())
-                .isEqualTo(LocalDate.of(1, 1, 1));
+                .isEqualTo(LocalDate.of(1900, 1, 1));
+    }
+
+    /** WINE-83: ett äldre sparat datum får varken stoppa eller ändras av "öka antal" vid dubblett. */
+    @Test
+    void skaÖkaAntaletUtanAttRöraEttÄldreInköpsdatum() throws Exception {
+        LocalDate old = LocalDate.of(24, 3, 15);
+        Wine saved = wineService.save(
+                Wine.builder().name("Barolo").quantity(1).purchaseDate(old).owner(owner).build());
+
+        mockMvc.perform(post("/wines/{id}/dubblett-oka-antal", saved.id().value()).with(user(KONTO)).with(csrf()))
+                .andExpect(redirectedUrl("/"));
+
+        Wine updated = wineService.findById(saved.id(), owner).orElseThrow();
+        assertThat(updated.quantity()).isEqualTo(2);
+        assertThat(updated.purchaseDate()).isEqualTo(old);
     }
 
     private static MockHttpServletRequestBuilder atTheLimit(
