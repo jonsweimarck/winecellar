@@ -22,9 +22,9 @@ public final class WineLimits {
     public static final int MAX_QUANTITY = 100_000;
     public static final int MAX_VINTAGE = 9999;
     public static final BigDecimal MAX_VIVINO = new BigDecimal("9.9");
-    /** Årtal i inköpsdatumet: 1 till 9999. */
-    public static final int MIN_YEAR = 1;
-    public static final int MAX_YEAR = 9999;
+    /** Inköpsdatumets gränser. Den nedre finns för att Excel inte kan lagra datum före 1900 (WINE-83). */
+    public static final LocalDate MIN_PURCHASE_DATE = LocalDate.of(1900, 1, 1);
+    public static final LocalDate MAX_PURCHASE_DATE = LocalDate.of(9999, 12, 31);
 
     // Halva sista decimalen under kolumnens tak: större värden avrundas upp till taket och ryms inte.
     private static final BigDecimal PRICE_LIMIT = new BigDecimal("99999999.995");
@@ -59,7 +59,7 @@ public final class WineLimits {
     }
 
     public static boolean purchaseDateFits(LocalDate date) {
-        return date.getYear() >= MIN_YEAR && date.getYear() <= MAX_YEAR;
+        return !date.isBefore(MIN_PURCHASE_DATE) && !date.isAfter(MAX_PURCHASE_DATE);
     }
 
     public static boolean priceFits(BigDecimal price) {

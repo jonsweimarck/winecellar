@@ -38,7 +38,7 @@ mellan tillägg (`GET/POST /wines/nytt`) och redigering (`GET/POST
 form-data` med en valfri bildfil. Startsidan (`/`) visar bara listan.
 Går ett värde inte att spara (för lång text, för stort tal, inget tal eller ogiltigt datum) visas
 formuläret igen med ett fel per fält och allt ifyllt kvar, utom en vald bildfil som får väljas om.
-Inget sparas. Fritextfälten (region, underregion, druvor, inköpsanledning, tasting notes, eget betyg,
+Inget sparas. Inköpsdatumet måste vara 1900-01-01 eller senare. Fritextfälten (region, underregion, druvor, inköpsanledning, tasting notes, eget betyg,
 Systembolagets beskrivning, Munskänkarnas bedömning, annan referens) rymmer högst 32 767 tecken,
 ett vin har högst 100 taggar på högst 255 tecken var, och alla taggar
 tillsammans högst 32 767 - det som ryms i en Excel-cell, räknat
@@ -522,8 +522,10 @@ En bild vars filnamn är längre än 255 byte hoppas över.
 `2024-03-15` skrivet som text) och en datumformaterad cell vars värde inte är ett datum (t.ex.
 `0`). Formatet måste visa år eller dag, så en cell formaterad som klockslag (t.ex. `tt:mm`) räknas
 inte. Formatera cellen som datum i Excel och skriv in datumet igen. En formel bedöms efter sitt
-beräknade värde. Excel kan inte lagra datum före 1900 som datum, så ett vin med ett sådant
-inköpsdatum (möjligt att ange i vinformuläret) går inte att importera igen efter export.
+beräknade värde. Inköpsdatumet måste vara 1900-01-01 eller senare, både vid import och i
+vinformuläret, eftersom Excel inte kan lagra äldre datum. Ett vin som sparades med ett äldre
+datum innan gränsen infördes ändras inte automatiskt: det visas som förut, men datumet måste
+rättas när vinet redigeras, och en export av det går inte att importera förrän dess.
 
 **Taggar (kolumn L)** är en kommaseparerad lista - flera taggar
 skrivs `Favorit, Vardag`. En tagg som själv innehåller ett kommatecken
