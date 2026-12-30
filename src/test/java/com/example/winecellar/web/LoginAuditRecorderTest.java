@@ -61,7 +61,7 @@ class LoginAuditRecorderTest {
     }
 
     @Test
-    void skaLoggaLoginVidFormulärinloggningOchNärRememberMeCookienLoggarInIgen() throws Exception {
+    void shouldLogLoginForFormLoginAndRememberMe() throws Exception {
         Cookie rememberMe = mockMvc.perform(post("/login").with(csrf())
                         .param("username", "bob").param("password", "hemligt123").param("remember-me", "on"))
                 .andReturn().getResponse().getCookie("remember-me");
@@ -74,7 +74,7 @@ class LoginAuditRecorderTest {
     }
 
     @Test
-    void skaInteLoggaEnMisslyckadInloggning() throws Exception {
+    void shouldNotLogFailedLogin() throws Exception {
         mockMvc.perform(post("/login").with(csrf()).param("username", "bob").param("password", "fel"));
 
         verifyNoInteractions(auditLog);

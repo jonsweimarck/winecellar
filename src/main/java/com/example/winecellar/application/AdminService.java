@@ -21,6 +21,9 @@ public class AdminService {
     /** Antal rader per sida i auditloggen (WINE-60). */
     static final int AUDIT_PAGE_SIZE = 100;
 
+    /** Högre sidnummer ger en offset över Integer.MAX_VALUE, som JPA inte klarar. */
+    private static final int MAX_AUDIT_PAGE = Integer.MAX_VALUE / AUDIT_PAGE_SIZE + 1;
+
     private final UserRepository userRepository;
     private final WineRepository wineRepository;
     private final ConversationRepository conversationRepository;
@@ -56,7 +59,7 @@ public class AdminService {
         if (!isAdmin(actor)) {
             return new AuditLogPage(List.of(), 1, 1);
         }
-        return auditLogRepository.find(usernameFilter, Math.max(1, page), AUDIT_PAGE_SIZE);
+        return auditLogRepository.find(usernameFilter, Math.clamp(page, 1, MAX_AUDIT_PAGE), AUDIT_PAGE_SIZE);
     }
 
     /** @return true om {@code target} faktiskt gjordes (eller redan var) admin av en admin. */

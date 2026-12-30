@@ -83,13 +83,13 @@ class AuditLogResponsiveIT extends SharedPostgres {
     }
 
     @Test
-    void skaRymmasPåEnSmalMobilskärm() {
+    void shouldFitNarrowMobileScreen() {
         assertFits(new Browser.NewContextOptions().setViewportSize(360, 640).setIsMobile(true).setHasTouch(true),
                 "smal");
     }
 
     @Test
-    void skaRymmasPåEnBredSkärm() {
+    void shouldFitWideScreen() {
         assertFits(new Browser.NewContextOptions().setViewportSize(1280, 800), "bred");
     }
 

@@ -17,7 +17,7 @@ class AuditLogTest {
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
     @Test
-    void skaSparaHändelsenMedTidpunktOchUtfall() {
+    void shouldSaveEventWithTimeAndOutcome() {
         InMemoryAuditLogRepository repository = new InMemoryAuditLogRepository();
 
         new AuditLog(repository, clock).success("anna", AuditEvent.Action.SEARCH, "search=barolo");
@@ -27,7 +27,7 @@ class AuditLogTest {
     }
 
     @Test
-    void skaSväljaFelFrånLagringen() {
+    void shouldSwallowStorageErrors() {
         AuditLogRepository broken = new AuditLogRepository() {
             @Override
             public void add(AuditEvent event) {

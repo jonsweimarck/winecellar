@@ -1,9 +1,13 @@
 package com.example.winecellar.infrastructure;
 
+import com.example.winecellar.application.AdminService;
 import com.example.winecellar.application.AuditLogPage;
 import com.example.winecellar.application.AuditLogRepository;
+import com.example.winecellar.application.UserRepository;
 import com.example.winecellar.domain.AuditEvent;
+import com.example.winecellar.domain.User;
 import com.example.winecellar.support.SharedPostgres;
+import com.example.winecellar.support.TestAccounts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,20 +39,29 @@ class AuditLogRepositoryIT extends SharedPostgres {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private AdminService adminService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private TestAccounts testAccounts;
+
     @BeforeEach
     void clear() {
         jdbcTemplate.update("delete from audit_events");
     }
 
     @Test
-    void skaInteHaNågonCheckConstraintSomLåserHändelseEllerUtfall() {
+    void shouldHaveNoCheckConstraintOnActionOrOutcome() {
         assertThat(jdbcTemplate.queryForList(
                 "select conname from pg_constraint where conrelid = 'audit_events'::regclass and contype = 'c'",
                 String.class)).isEmpty();
     }
 
     @Test
-    void skaVisaNyastFörstMedEttVisstAntalPerSida() {
+    void shouldPageNewestFirst() {
         for (int i = 0; i < 5; i++) {
             add("anna", i);
         }
@@ -63,7 +76,7 @@ class AuditLogRepositoryIT extends SharedPostgres {
     }
 
     @Test
-    void skaFiltreraPåDelsträngSkiftlägesokänsligtUtanAttTolkaJokertecken() {
+    void shouldFilterBySubstringIgnoringCaseWithoutWildcards() {
         add("Anna_B@exempel.com", 1);
         add("annaxb@exempel.com", 2);
         add("bengt@exempel.com", 3);
@@ -72,6 +85,18 @@ class AuditLogRepositoryIT extends SharedPostgres {
         assertThat(repository.find("anna_", 1, 10).events()).extracting(AuditEvent::username)
                 .containsExactly("Anna_B@exempel.com");
         assertThat(repository.find("%", 1, 10).events()).isEmpty();
+    }
+
+    /** Offseten i JPA får inte gå över Integer.MAX_VALUE, hur högt sidnumret än är. */
+    @Test
+    void shouldReturnEmptyPageForAbsurdlyHighPageNumber() {
+        testAccounts.register("loggsidadmin", "ettLösenord123");
+        User admin = userRepository.findByUsername("loggsidadmin").orElseThrow();
+        userRepository.save(admin.withAdmin(true));
+        add("anna", 1);
+
+        assertThat(adminService.auditLog(admin.id(), "", 30_000_000).events()).isEmpty();
+        assertThat(adminService.auditLog(admin.id(), "anna", Integer.MAX_VALUE).events()).isEmpty();
     }
 
     private void add(String username, int number) {

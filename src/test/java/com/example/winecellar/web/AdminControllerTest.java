@@ -71,7 +71,7 @@ class AdminControllerTest {
     }
 
     @Test
-    void skaVisaLoggensRaderMedUtcTidOchBläddringsLänkar() throws Exception {
+    void shouldRenderLogRowsWithUtcTimeAndPageLinks() throws Exception {
         when(userRepository.findByUsername("alice")).thenReturn(Optional.of(alice(true)));
         when(adminService.auditLog(ALICE_ID, "anna", 2)).thenReturn(new com.example.winecellar.application.AuditLogPage(
                 List.of(new com.example.winecellar.domain.AuditEvent("anna@exempel.com",
