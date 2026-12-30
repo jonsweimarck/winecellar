@@ -5,16 +5,27 @@ import com.example.winecellar.domain.Wine;
 import com.example.winecellar.domain.WineType;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.usermodel.FormulaError;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,6 +54,7 @@ class WineRowParserTest {
         writeCell(row, 6, "Versante Nord");
         writeCell(row, 7, 2022);
         writeCell(row, 8, DateUtil.getExcelDate(LocalDate.of(2024, 3, 15)));
+        formatAsDate(row.getCell(8));
         writeCell(row, 9, 260);
         writeCell(row, 10, 3);
         writeCell(row, 11, "Favorit, \"Present, jul\"");
@@ -371,22 +383,11 @@ class WineRowParserTest {
     }
 
     /**
-     * WINE-76: Excel lagrar datum som löpnummer, så talet 20240315 är ett datum långt efter år 9999.
-     * 2958466 är dagen efter 31 december 9999; negativa tal är inga datum alls.
+     * WINE-76: Excel lagrar datum som löpnummer. 2958466 är dagen efter 31 december 9999, och
+     * negativa tal är inga datum alls. WINE-79: värden under 1 ligger före Excels första dag.
      */
     @ParameterizedTest
-    @CsvSource({"20240315", "2958466", "-1", "-20240315", "1E300"})
-    void skaAvvisaInköpsdatumUtanförGränserna(double excelValue) {
-        Row row = minimalRow();
-        writeCell(row, 8, excelValue);
-
-        assertThatThrownBy(() -> parser.parse(row))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(INVALID_DATE);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"20240315", "-1"})
+    @CsvSource({"20240315", "2958466", "-1", "-20240315", "1E300", "0", "0.5"})
     void skaAvvisaDatumformateradCellUtanförGränserna(double excelValue) {
         Row row = minimalRow();
         writeCell(row, 8, excelValue);
@@ -397,10 +398,196 @@ class WineRowParserTest {
                 .hasMessage(INVALID_DATE);
     }
 
+    /** WINE-79: ett tal utan datumformat tolkades tyst som ett datum (2024 blev 1905-07-16). */
+    @ParameterizedTest
+    @CsvSource({"2024", "0", "45366", "20240315", "-1"})
+    void skaAvvisaTalUtanDatumformat(double value) {
+        Row row = minimalRow();
+        writeCell(row, 8, value);
+
+        assertThatThrownBy(() -> parser.parse(row))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(NOT_A_DATE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2024-03-15", "20240315", "okänt"})
+    void skaAvvisaTextIDatumkolumnenÄvenMedDatumformat(String text) {
+        Row row = minimalRow();
+        writeCell(row, 8, text);
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+
+        formatAsDate(row.getCell(8));
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void skaTolkaTomTextSomSaknatDatum(String text) {
+        Row row = minimalRow();
+        writeCell(row, 8, text);
+
+        assertThat(parser.parse(row).purchaseDate()).isNull();
+    }
+
+    @Test
+    void skaTolkaBlankCellSomSaknatDatum() {
+        Row row = minimalRow();
+        row.createCell(8);
+        formatAsDate(row.getCell(8));
+
+        assertThat(parser.parse(row).purchaseDate()).isNull();
+    }
+
+    @Test
+    void skaAvvisaSanningsvärdeOchFelvärdeIDatumkolumnen() {
+        Row row = minimalRow();
+        row.createCell(8).setCellValue(true);
+        formatAsDate(row.getCell(8));
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+
+        row.createCell(8).setCellErrorValue(FormulaError.NA.getCode());
+        formatAsDate(row.getCell(8));
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+    }
+
+    @Test
+    void skaTolkaDatumformateradFormelMedBeräknatTal() {
+        Row row = minimalRow();
+        Cell cell = formulaCell(row, "DATE(2024,3,15)");
+        cell.setCellValue(45366d);
+        formatAsDate(cell);
+
+        assertThat(parser.parse(row).purchaseDate()).isEqualTo(LocalDate.of(2024, 3, 15));
+    }
+
+    @Test
+    void skaAvvisaFormelMedTalUtanDatumformat() {
+        Row row = minimalRow();
+        formulaCell(row, "2000+24").setCellValue(2024d);
+
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+    }
+
+    @Test
+    void skaAvvisaFormelMedText() {
+        Row row = minimalRow();
+        Cell cell = formulaCell(row, "\"2024-03-15\"");
+        cell.setCellValue("2024-03-15");
+        formatAsDate(cell);
+
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+    }
+
+    @Test
+    void skaTolkaFormelMedTomTextSomSaknatDatum() {
+        Row row = minimalRow();
+        Cell cell = formulaCell(row, "\"\"");
+        cell.setCellValue("");
+        assertThat(cell.getCellType()).isEqualTo(CellType.FORMULA);
+
+        assertThat(parser.parse(row).purchaseDate()).isNull();
+    }
+
+    /** Inbyggda format: 14-17 och 22 visar datum. */
+    @ParameterizedTest
+    @ValueSource(shorts = {14, 15, 16, 17, 22})
+    void skaGodtaInbyggtDatumformat(short format) {
+        Row row = minimalRow();
+        writeCell(row, 8, 45366);
+        format(row.getCell(8), format);
+
+        assertThat(parser.parse(row).purchaseDate()).isEqualTo(LocalDate.of(2024, 3, 15));
+    }
+
+    /** Inbyggda format: 18-21 och 45-47 visar bara klockslag eller tid. */
+    @ParameterizedTest
+    @ValueSource(shorts = {18, 19, 20, 21, 45, 46, 47})
+    void skaAvvisaInbyggtTidsformat(short format) {
+        Row row = minimalRow();
+        writeCell(row, 8, 2024);
+        format(row.getCell(8), format);
+
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"yyyy-mm-dd", "yyyy", "mmm-yy", "d-mmm", "YYYY-MM-DD", "[$-41D]d mmmm yyyy;@"})
+    void skaGodtaEgetDatumformat(String format) {
+        Row row = minimalRow();
+        writeCell(row, 8, 45366);
+        format(row.getCell(8), format);
+
+        assertThat(parser.parse(row).purchaseDate()).isEqualTo(LocalDate.of(2024, 3, 15));
+    }
+
+    /** Ett y eller d i hakparentes, citerad text eller efter ett escape-tecken räknas inte. */
+    @ParameterizedTest
+    @ValueSource(strings = {"h:mm", "mm:ss", "[h]:mm", "h:mm AM/PM", "[$-F400]h:mm:ss AM/PM", "[Red]h:mm",
+            "h:mm \"dygn\"", "h:mm \\d", "h:mm_d", "h:mm*y"})
+    void skaAvvisaEgetTidsformat(String format) {
+        Row row = minimalRow();
+        writeCell(row, 8, 2024);
+        format(row.getCell(8), format);
+
+        assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+    }
+
+    @Test
+    void skaGodtaNollI1904Systemet() {
+        Row row = minimalRow();
+        ((XSSFWorkbook) row.getSheet().getWorkbook()).getCTWorkbook().getWorkbookPr().setDate1904(true);
+        writeCell(row, 8, 0);
+        formatAsDate(row.getCell(8));
+
+        assertThat(parser.parse(row).purchaseDate()).isEqualTo(LocalDate.of(1904, 1, 1));
+    }
+
+    @Test
+    void skaAvvisaCellUtanStil() throws IOException {
+        Row original = minimalRow();
+        writeCell(original, 8, 45366);
+        try (XSSFWorkbook workbook = withEmptyStylesheet(original.getSheet().getWorkbook())) {
+            Row row = workbook.getSheet("Vin").getRow(1);
+            assertThat(row.getCell(8).getCellStyle()).isNull();
+
+            assertThatThrownBy(() -> parser.parse(row)).hasMessage(NOT_A_DATE);
+        }
+    }
+
+    /** Samma arbetsbok med en tom styles.xml, som i en fil skriven av ett annat program. */
+    private static XSSFWorkbook withEmptyStylesheet(Workbook workbook) throws IOException {
+        ByteArrayOutputStream original = new ByteArrayOutputStream();
+        workbook.write(original);
+        ByteArrayOutputStream rewritten = new ByteArrayOutputStream();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(original.toByteArray()));
+                ZipOutputStream out = new ZipOutputStream(rewritten)) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                out.putNextEntry(new ZipEntry(entry.getName()));
+                out.write(entry.getName().equals("xl/styles.xml")
+                        ? "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>"
+                                .getBytes(StandardCharsets.UTF_8)
+                        : in.readAllBytes());
+            }
+        }
+        return new XSSFWorkbook(new ByteArrayInputStream(rewritten.toByteArray()));
+    }
+
+    private static void format(Cell cell, short format) {
+        CellStyle style = cell.getSheet().getWorkbook().createCellStyle();
+        style.setDataFormat(format);
+        cell.setCellStyle(style);
+    }
+
+    private static void format(Cell cell, String format) {
+        format(cell, cell.getSheet().getWorkbook().createDataFormat().getFormat(format));
+    }
+
     @Test
     void skaTillåtaInköpsdatumPåSjälvaGränsen() {
         Row row = minimalRow();
         writeCell(row, 8, 2958465);
+        formatAsDate(row.getCell(8));
 
         assertThat(parser.parse(row).purchaseDate()).isEqualTo(LocalDate.of(9999, 12, 31));
     }
@@ -417,14 +604,6 @@ class WineRowParserTest {
         assertThat(parser.parse(exported).purchaseDate()).isEqualTo(LocalDate.of(9999, 12, 31));
     }
 
-    @Test
-    void skaIgnoreraTextIDatumkolumnen() {
-        Row row = minimalRow();
-        writeCell(row, 8, "20240315");
-
-        assertThat(parser.parse(row).purchaseDate()).isNull();
-    }
-
     private static void formatAsDate(Cell cell) {
         CellStyle style = cell.getSheet().getWorkbook().createCellStyle();
         style.setDataFormat((short) 14);
@@ -432,7 +611,16 @@ class WineRowParserTest {
     }
 
     private static final String INVALID_DATE =
-            "Rad 2: inköpsdatumet måste vara ett datum mellan år 1 och 9999 (inte t.ex. talet 20240315)";
+            "Rad 2: inköpsdatumet är inget giltigt datum - skriv in ett datum mellan 1900-01-01 och 9999-12-31";
+
+    private static final String NOT_A_DATE = "Rad 2: inköpsdatumet är inte ett datum - "
+            + "formatera cellen som datum och skriv in datumet igen, eller lämna cellen tom";
+
+    private static Cell formulaCell(Row row, String formula) {
+        Cell cell = row.createCell(8);
+        cell.setCellFormula(formula);
+        return cell;
+    }
 
     private Row minimalRow() {
         Row row = rowWith(sheet -> {

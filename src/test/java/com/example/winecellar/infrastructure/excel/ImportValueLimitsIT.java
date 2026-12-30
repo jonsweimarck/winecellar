@@ -39,6 +39,9 @@ class ImportValueLimitsIT extends SharedPostgres {
             }
             row.createCell(7).setCellValue(9999);
             row.createCell(8).setCellValue(2958465); // 31 december 9999
+            var dateStyle = workbook.createCellStyle();
+            dateStyle.setDataFormat((short) 14);
+            row.getCell(8).setCellStyle(dateStyle);
             row.createCell(9).setCellValue(99_999_999.99);
             row.createCell(10).setCellValue(100_000);
             row.createCell(19).setCellValue(9.9);

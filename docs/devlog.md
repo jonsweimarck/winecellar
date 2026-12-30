@@ -1229,3 +1229,11 @@ Se ADR 0026 ("Uppföljning") och CLAUDE.md för nuläget. Det som inte är arkit
   `@After`-hook) - ett riktigt fel i stället för en mock i en Cucumber-kontext där alla bönor är äkta.
 - **Punkt 8 (full nyckelkarta):** i stället för att ändra kartans beteende begränsas orsaken - det globala
   timtaket klipps till en bråkdel av nyckeltaket (`MailBudget`), så att levande poster inte kan fylla kartan.
+
+### WINE-79 - datumceller måste vara datumformaterade (2026-12-30)
+
+Importen tolkade ett oformaterat tal i datumkolumnen som Excels löpnummer (2024 blev 1905-07-16, 0
+blev 1899-12-31), och text försvann tyst. Nu är allt utom en tom cell och ett tal (>= 1) i en
+datumformaterad cell ett radfel. Känd, äldre begränsning: POI skriver ett datum före 1900 som -1,
+så ett sådant exporterat datum kan inte importeras igen. 1899-12-31 skrivs som 0 och kunde
+importeras tidigare, men avvisas nu.

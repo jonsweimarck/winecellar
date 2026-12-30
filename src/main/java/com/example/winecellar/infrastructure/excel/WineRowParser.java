@@ -5,6 +5,7 @@ import com.example.winecellar.domain.Rating;
 import com.example.winecellar.domain.Wine;
 import com.example.winecellar.domain.WineType;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.DateUtil;
@@ -95,6 +96,11 @@ public final class WineRowParser {
     );
 
     private static final Pattern LEADING_NUMBER = Pattern.compile("([0-9]+[.,]?[0-9]*)");
+
+    /** Delar av ett talformat som inte styr vad som visas: [block], "text", \x, _x och *x. */
+    private static final Pattern FORMAT_LITERALS = Pattern.compile("\\[[^\\]]*\\]|\"[^\"]*\"|[\\\\_*].");
+
+    private static final Pattern YEAR_OR_DAY = Pattern.compile("[yYdD]");
 
     private final DataFormatter dataFormatter = new DataFormatter(Locale.of("sv", "SE"));
 
@@ -206,21 +212,48 @@ public final class WineRowParser {
         return rating;
     }
 
+    /**
+     * WINE-79: cellen ska vara tom eller ett tal i en datumformaterad cell. Ett oformaterat tal
+     * (t.ex. årtalet 2024) eller text tolkas aldrig som datum. En formel bedöms efter sitt
+     * beräknade värde.
+     */
     private LocalDate date(Row row, int col) {
         Cell cell = row.getCell(col);
-        if (cell == null || cell.getCellType() != CellType.NUMERIC) {
+        if (cell == null) {
             return null;
         }
-        LocalDateTime dateTime = DateUtil.isCellDateFormatted(cell)
-                ? cell.getLocalDateTimeCellValue()
-                : DateUtil.getLocalDateTime(cell.getNumericCellValue());
-        // POI ger null för negativa tal och för tal efter 31 december 9999.
-        if (dateTime == null || !WineLimits.purchaseDateFits(dateTime.toLocalDate())) {
+        CellType type = cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
+        if (type == CellType.BLANK || type == CellType.STRING && cell.getStringCellValue().isBlank()) {
+            return null;
+        }
+        if (type != CellType.NUMERIC || !hasDateFormat(cell)) {
+            throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1) + ": inköpsdatumet är inte ett datum - "
+                    + "formatera cellen som datum och skriv in datumet igen, eller lämna cellen tom");
+        }
+        // POI ger null för negativa tal. I 1900-systemet ger tal under 1 datum i 1899, medan 0 i
+        // 1904-systemet är 1904-01-01.
+        LocalDateTime dateTime = cell.getLocalDateTimeCellValue();
+        if (dateTime == null || dateTime.getYear() < 1900 || !WineLimits.purchaseDateFits(dateTime.toLocalDate())) {
             throw new IllegalArgumentException("Rad " + (row.getRowNum() + 1)
-                    + ": inköpsdatumet måste vara ett datum mellan år " + WineLimits.MIN_YEAR + " och "
-                    + WineLimits.MAX_YEAR + " (inte t.ex. talet 20240315)");
+                    + ": inköpsdatumet är inget giltigt datum - skriv in ett datum mellan 1900-01-01 och "
+                    + WineLimits.MAX_YEAR + "-12-31");
         }
         return dateTime.toLocalDate();
+    }
+
+    /**
+     * Bara formatet - DateUtil.isCellDateFormatted svarar nej även för ett negativt värde. POI
+     * räknar även rena klockslag som datumformat, så formatet måste dessutom visa år eller dag.
+     * Stilen kan saknas i filer som skrivits av andra program.
+     */
+    private static boolean hasDateFormat(Cell cell) {
+        CellStyle style = cell.getCellStyle();
+        if (style == null) {
+            return false;
+        }
+        String format = style.getDataFormatString();
+        return format != null && DateUtil.isADateFormat(style.getDataFormat(), format)
+                && YEAR_OR_DAY.matcher(FORMAT_LITERALS.matcher(format).replaceAll("")).find();
     }
 
     private Integer quantity(Row row) {
