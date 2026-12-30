@@ -30,6 +30,14 @@ får sin post i `docs/devlog.md`. Hit hör bara det uppdaterade nuläget,
 regler och - om storyn gav en generell lärdom - en kort fälla, utan
 berättelsen om hur den hittades och utan story-nummer.
 
+**Läs devloggen** (sök på område eller story-nummer, inte hela filen) när:
+
+- du ska ändra något där nuläget ser konstigt eller onödigt krångligt ut,
+  innan du förenklar eller tar bort det
+- du felsöker något som kan ha hänt förut
+- du ska pröva en lösning som kan ha prövats och förkastats
+- en kodkommentar eller ADR hänvisar till förloppet
+
 ## Konventioner
 
 - Hexagonal lagerindelning (`domain/`, `application/`, `infrastructure/`,
