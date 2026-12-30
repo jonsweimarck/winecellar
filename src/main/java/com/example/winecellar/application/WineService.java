@@ -135,11 +135,13 @@ public class WineService {
      * No-op (inte ett fel) om vinet inte finns eller inte tillhör
      * `owner` - samma "bete sig som att vinet inte fanns"-princip som
      * WINE-14 kräver för dataisolering, utan att controllern behöver
-     * skilja på "fanns inte" och "fanns men var inte din".
+     * skilja på "fanns inte" och "fanns men var inte din". Returnerar det
+     * borttagna vinet (tomt om inget togs bort), för auditloggen (WINE-60).
      */
-    public void removeWine(WineId id, UserId owner) {
-        wineRepository.findByIdAndOwner(id, owner)
-                .ifPresent(wine -> wineRepository.deleteById(id));
+    public Optional<Wine> removeWine(WineId id, UserId owner) {
+        Optional<Wine> existing = wineRepository.findByIdAndOwner(id, owner);
+        existing.ifPresent(wine -> wineRepository.deleteById(id));
+        return existing;
     }
 
     /**

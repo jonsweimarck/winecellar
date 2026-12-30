@@ -1,5 +1,6 @@
 package com.example.winecellar.web;
 
+import com.example.winecellar.application.AuditLog;
 import com.example.winecellar.application.DuplicateCheck;
 import com.example.winecellar.application.LabelInterpretationResult;
 import com.example.winecellar.application.LabelInterpretationService;
@@ -10,6 +11,7 @@ import com.example.winecellar.application.SortField;
 import com.example.winecellar.application.UserRepository;
 import com.example.winecellar.application.WineLimits;
 import com.example.winecellar.application.WineService;
+import com.example.winecellar.domain.AuditEvent;
 import com.example.winecellar.domain.Rating;
 import com.example.winecellar.domain.User;
 import com.example.winecellar.domain.User.UserId;
@@ -49,10 +51,12 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Controller
 public class WineController {
@@ -60,10 +64,12 @@ public class WineController {
     private final WineService wineService;
     private final LabelInterpretationService labelInterpretationService;
     private final UserRepository userRepository;
+    private final AuditLog auditLog;
 
     public WineController(
             WineService wineService, LabelInterpretationService labelInterpretationService,
-            UserRepository userRepository) {
+            UserRepository userRepository, AuditLog auditLog) {
+        this.auditLog = auditLog;
         this.wineService = wineService;
         this.labelInterpretationService = labelInterpretationService;
         this.userRepository = userRepository;
@@ -136,7 +142,33 @@ public class WineController {
                 model, filter.search(), filter.sort(), filter.direction(),
                 filter.wineType(), filter.country(), filter.region(), filter.subregion(), filter.tag(), filter.name(),
                 minQuantity, currentUser);
+        // WINE-60: en bar "/" (t.ex. efter en redirect) visar bara listan och är ingen sökning.
+        boolean filterSubmitted = search != null || (sort != null && direction != null) || wineType != null
+                || minQuantity != null
+                || Stream.of("country", "region", "subregion", "tag", "name").anyMatch(params::containsKey);
+        logSearch(request.getSession(), authentication, filter, minQuantity, currentUser, filterSubmitted);
         return "true".equals(hxRequest) ? "vinkallare :: lista" : "vinkallare";
+    }
+
+    private static final String SESSION_KEY_SHOWN_FILTER = "shownFilterText";
+
+    /**
+     * SEARCH i auditloggen (WINE-60, se ADR 0032). Verktygsraden skickar alla fält vid varje
+     * ändring, även ett sorteringsbyte, så en sökning loggas bara när det inskickade filtret
+     * skiljer sig från det som senast visades i sessionen och inte är tomt.
+     */
+    private void logSearch(HttpSession session, Authentication authentication, RememberedFilter filter,
+                           String minQuantity, User currentUser, boolean filterSubmitted) {
+        Integer explicitMinQuantity = parseIntegerOrNull(minQuantity);
+        Integer activeMinQuantity = explicitMinQuantity == null
+                || explicitMinQuantity == currentUser.defaultMinQuantityFilter() ? null : explicitMinQuantity;
+        String shown = SearchFilterText.of(filter.search(), filter.wineType(), filter.country(), filter.region(),
+                filter.subregion(), filter.tag(), filter.name(), activeMinQuantity);
+        Object previous = session.getAttribute(SESSION_KEY_SHOWN_FILTER);
+        session.setAttribute(SESSION_KEY_SHOWN_FILTER, shown);
+        if (filterSubmitted && !shown.isEmpty() && !Objects.equals(shown, previous)) {
+            auditLog.success(authentication.getName(), AuditEvent.Action.SEARCH, shown);
+        }
     }
 
     /**
@@ -542,6 +574,9 @@ public class WineController {
             wine = emptyDraft();
             model.addAttribute("labelInterpretationFailed", true);
         }
+        auditLog.record(authentication.getName(), AuditEvent.Action.PHOTO_WINE, null,
+                result instanceof LabelInterpretationResult.Interpreted
+                        ? AuditEvent.Outcome.SUCCESS : AuditEvent.Outcome.FAILURE);
         model.addAttribute("wine", wine);
         model.addAttribute("ratings", Rating.values());
         model.addAttribute("ownRatingFromScale", currentOwnRatingFromScale(authentication));
@@ -634,6 +669,7 @@ public class WineController {
             }
         }
         wineService.save(candidate);
+        auditLog.success(authentication.getName(), AuditEvent.Action.CREATE_WINE, candidate.name());
         redirectAttributes.addFlashAttribute("feedback", "Vin tillagt");
         return "redirect:/";
     }
@@ -691,7 +727,8 @@ public class WineController {
     @PostMapping("/wines/{id}/dubblett-oka-antal")
     public String increaseQuantityForDuplicate(
             @PathVariable Long id, Authentication authentication, RedirectAttributes redirectAttributes) {
-        wineService.increaseQuantity(new WineId(id), currentOwner(authentication));
+        Wine updated = wineService.increaseQuantity(new WineId(id), currentOwner(authentication));
+        auditLog.success(authentication.getName(), AuditEvent.Action.UPDATE_WINE, updated.name());
         redirectAttributes.addFlashAttribute("feedback", "Antalet ökat med 1");
         return "redirect:/";
     }
@@ -712,7 +749,8 @@ public class WineController {
      */
     @PostMapping("/wines/{id}/radera")
     public String deleteWine(@PathVariable Long id, Authentication authentication, RedirectAttributes redirectAttributes) {
-        wineService.removeWine(new WineId(id), currentOwner(authentication));
+        wineService.removeWine(new WineId(id), currentOwner(authentication)).ifPresent(removed ->
+                auditLog.success(authentication.getName(), AuditEvent.Action.DELETE_WINE, removed.name()));
         redirectAttributes.addFlashAttribute("feedback", "Vin borttaget");
         return "redirect:/";
     }
@@ -781,7 +819,9 @@ public class WineController {
         if (!errors.isEmpty()) {
             return renderInvalidForm(model, wine.build(), existing.name(), errors, image, owner, authentication);
         }
-        wineService.save(withImageIfProvided(wine, image).build());
+        Wine edited = withImageIfProvided(wine, image).build();
+        wineService.save(edited);
+        auditLog.success(authentication.getName(), AuditEvent.Action.UPDATE_WINE, edited.name());
         redirectAttributes.addFlashAttribute("feedback", "Ändringar sparade");
         return "redirect:/";
     }

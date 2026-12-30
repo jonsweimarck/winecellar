@@ -1028,6 +1028,18 @@ fristående `db/migrations/2026-10-08-add-user-last-login-at.sql`).
 - Adminsidan visar Skapad/Senaste login som `yyyy-MM-dd HH:mm` i UTC
   (`AdminUserView`), rubrikerna säger "(UTC)".
 
+**Auditlogg (WINE-60, se [ADR 0032](docs/adr/0032-audit-log.md)).** Tabell `audit_events`, domänobjekt
+`AuditEvent`, port `AuditLogRepository` (JPA + InMemory), skrivs via `AuditLog` (application), som sväljer
+alla fel. Anropen ligger i webblagret (`WineController`, `ImportController`, `LoginAuditRecorder`) EFTER
+att handlingen genomförts och utanför dess transaktion - en ny väg som ändrar viner måste själv anropa
+`AuditLog`. Läsningen går via `AdminService.auditLog` (`/admin/logg`). Fällor: (1) `action`/`outcome` är
+`String` i `AuditEventEntity`, INTE `@Enumerated` (Hibernate hade lagt en CHECK som `ddl-auto: update`
+aldrig uppdaterar) - byt inte; `AuditLogRepositoryIT` vaktar det. Ta aldrig bort ett enumvärde som kan
+finnas i tabellen (läsningen gör `valueOf`). (2) `SEARCH` jämförs mot det senast visade filtret i
+sessionen (`SearchFilterText`), eftersom verktygsraden skickar allt även vid sorteringsbyte; en ny
+filterfacett måste in både där och i villkoret för "inskickat filter" i `WineController.wineCellar`.
+(3) `@WebMvcTest` av `WineController`/`ImportController` behöver `@MockitoBean AuditLog`.
+
 **Admin (WINE-61, se [ADR 0025](docs/adr/0025-admin-role-and-user-deletion.md)).**
 `User.admin` (`users.is_admin`, nullable i `UserEntity` + skärpt till NOT
 NULL DEFAULT false i `schema.sql`, samma mönster som

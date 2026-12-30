@@ -26,6 +26,8 @@
         <span th:text="${feedback}"></span>
     </p>
 
+    <p><a th:href="@{/admin/logg}">Visa auditloggen</a></p>
+
     <p class="sektionsrubrik">Användare</p>
     <div class="kort">
         <div class="anvandarrad" th:each="u : ${users}">

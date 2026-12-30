@@ -71,6 +71,25 @@ class AdminControllerTest {
     }
 
     @Test
+    void skaVisaLoggensRaderMedUtcTidOchBläddringsLänkar() throws Exception {
+        when(userRepository.findByUsername("alice")).thenReturn(Optional.of(alice(true)));
+        when(adminService.auditLog(ALICE_ID, "anna", 2)).thenReturn(new com.example.winecellar.application.AuditLogPage(
+                List.of(new com.example.winecellar.domain.AuditEvent("anna@exempel.com",
+                        com.example.winecellar.domain.AuditEvent.Action.SEARCH, "search=<b>",
+                        com.example.winecellar.domain.AuditEvent.Outcome.SUCCESS,
+                        Instant.parse("2026-12-29T14:30:00Z"))), 2, 3));
+
+        mockMvc.perform(get("/admin/logg").param("username", " anna ").param("page", "2")
+                        .with(user("alice").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">2026-12-29 14:30<")))
+                .andExpect(content().string(containsString("search=&lt;b&gt;")))
+                .andExpect(content().string(containsString("Sida 2 av 3")))
+                .andExpect(content().string(containsString("href=\"/admin/logg?username=anna&amp;page=1\"")))
+                .andExpect(content().string(containsString("href=\"/admin/logg?username=anna&amp;page=3\"")));
+    }
+
+    @Test
     void skaListaAllaAnvändareMedRätträttKnappar() throws Exception {
         when(userRepository.findByUsername("alice")).thenReturn(Optional.of(alice(true)));
         when(adminService.listUsers(ALICE_ID)).thenReturn(List.of(alice(true), bob(false)));

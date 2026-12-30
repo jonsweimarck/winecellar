@@ -128,6 +128,11 @@ konto kan inte logga in. Tabell `user_tokens` (`user_id`,
 engångstokens för verifierings- och återställningslänkar - bara hashen lagras.
 Se [ADR 0026](docs/adr/0026-email-username-verification-and-password-reset.md).
 
+### Auditlogg
+
+Tabellen `audit_events` (`username`, `action`, `details`, `outcome`, `occurred_at`) loggar vad användarna
+gjort, se "Admin" under Säkerhet och [ADR 0032](docs/adr/0032-audit-log.md). Ingen FK mot `users`.
+
 ### Chattkonversationer
 
 Tabellerna `conversations` (`id`, `owner_id` FK → `users.id` **NOT
@@ -339,6 +344,22 @@ knappar.
 Adminlistan visar också när varje konto skapades och när det senast loggade
 in (`users.last_login_at`), i formatet `yyyy-MM-dd HH:mm` i **UTC**
 (inte svensk tid; kolumnetiketterna säger "(UTC)"), utan sekunder.
+
+#### Auditlogg
+
+Från adminsidan nås `/admin/logg` med vad användarna gjort, nyast först, 100 rader per sida och filtrerbar på
+användarnamn (delsträng, oavsett versaler). Tiden visas i UTC.
+
+| Händelse | När | Mer info |
+|---|---|---|
+| `LOGIN` | Lyckad inloggning, även via "håll mig inloggad" | - |
+| `SEARCH` | Ett nytt, inte tomt filter skickas in (sortering och visning räknas inte) | Filtersträngen, t.ex. `search=barolo&wineType=RED` |
+| `CREATE_WINE` | Vin tillagt, även varje importerat vin | Vinets namn |
+| `UPDATE_WINE` | Vin ändrat, även ökat antal från dubblettvarningen | Vinets namn |
+| `DELETE_WINE` | Vin raderat | Vinets namn |
+| `PHOTO_WINE` | Etikett fotograferad (utfallet kan vara `FAILURE`) | - |
+
+I övrigt loggas bara genomförda handlingar. Raderna finns kvar när en användare raderas, och gallras inte.
 
 Inloggningssidan har en "håll mig inloggad"-kryssruta (hash-baserad
 remember-me, se [ADR 0020](docs/adr/0020-remember-me-hash-based.md)) -
