@@ -289,6 +289,44 @@ class WineListResponsiveIT extends SharedPostgres {
         }
     }
 
+    /**
+     * Vinnamnsfiltret (AI-chattens länk, ADR 0024) har ingen egen kontroll i
+     * verktygsraden, men måste ändå följa med när den skickas in. Bara en
+     * riktig webbläsare visar vad formuläret faktiskt skickar.
+     */
+    @Test
+    void shouldKeepWineNameFilterWhenToolbarChanges() {
+        wineService.save(Wine.builder()
+                .owner(testkontoId).name("Chablis").wineType(WineType.WHITE).quantity(2)
+                .build());
+
+        try (BrowserContext context = nyKontext(1280, 800, false)) {
+            Page page = context.newPage();
+            page.navigate("http://localhost:" + port + "/?reset=true&name=Barolo");
+
+            page.waitForResponse(response -> response.url().contains("direction=DESCENDING"),
+                    () -> page.locator("#direction").selectOption("DESCENDING"));
+
+            com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat(page.locator("#vinlista-tabell"))
+                    .not().containsText("Chablis");
+            assertThat(page.url()).contains("name=Barolo");
+
+            page.locator(".filterpanel summary").click();
+            page.waitForResponse(response -> response.url().contains("wineType=RED"),
+                    () -> page.locator("input[name=wineType][value=RED]").check());
+
+            assertThat(page.url()).contains("name=Barolo");
+
+            // Chipsen ska fortfarande gå att ta bort.
+            page.reload();
+            page.locator(".chip:has-text(\"Barolo\")").click();
+            page.waitForURL(url -> !url.contains("name=Barolo"));
+            page.navigate("http://localhost:" + port + "/?sort=NAME&direction=ASCENDING");
+
+            assertThat(page.locator("#vinlista-tabell").textContent()).contains("Chablis");
+        }
+    }
+
     private int bredd(Page page, String väljare) {
         return (int) page.locator(väljare).boundingBox().width;
     }

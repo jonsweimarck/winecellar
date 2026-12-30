@@ -421,6 +421,9 @@
          vore en klar överreaktion. -->
     <form th:if="${totalCount > 0}"
           hx-get="/" hx-target="#vinlista" hx-swap="outerHTML" hx-trigger="change" hx-push-url="true">
+        <!-- Vinnamnsfiltret (AI-chattens länk) har ingen egen kontroll, men en
+             inskickning ersätter hela det ihågkomna filtret - så det måste med. -->
+        <input type="hidden" name="name" th:each="selectedName : ${selectedNames}" th:value="${selectedName}">
         <div class="verktygsrad">
             <div class="falt-grupp sok-grupp">
                 <label for="search">Sök</label>
