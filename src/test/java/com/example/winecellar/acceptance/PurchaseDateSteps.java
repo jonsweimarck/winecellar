@@ -33,8 +33,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  */
 public class PurchaseDateSteps {
 
-    private static final String KONTO = "inkopsdatumStepsTest";
-    private static final String FEL =
+    private static final String ACCOUNT = "inkopsdatumStepsTest";
+    private static final String DATE_ERROR =
             "Ange ett giltigt datum mellan 1900-01-01 och 9999-12-31 (ÅÅÅÅ-MM-DD).";
 
     @Autowired
@@ -92,13 +92,13 @@ public class PurchaseDateSteps {
 
     @Så("visas vinet i listan med inköpsdatumet {string}")
     public void visasVinetIListan(String date) throws Exception {
-        String list = mockMvc().perform(get("/").with(user(KONTO))).andReturn().getResponse().getContentAsString();
+        String list = mockMvc().perform(get("/").with(user(ACCOUNT))).andReturn().getResponse().getContentAsString();
         assertThat(list).contains("Barolo").contains(date);
     }
 
     @Så("när jag sparar vinet utan att rätta datumet visas ett fel vid inköpsdatumet")
     public void närJagSpararUtanAttRätta() throws Exception {
-        String editForm = mockMvc().perform(get("/wines/{id}/redigera", saved.id().value()).with(user(KONTO)))
+        String editForm = mockMvc().perform(get("/wines/{id}/redigera", saved.id().value()).with(user(ACCOUNT)))
                 .andReturn().getResponse().getContentAsString();
         Matcher value = Pattern.compile("value=\"([^\"]*)\"").matcher(dateInput(editForm));
         assertThat(value.find()).isTrue();
@@ -113,7 +113,7 @@ public class PurchaseDateSteps {
 
     private void assertDateError() {
         assertThat(dateInput(page)).contains("value=\"" + enteredDate + "\"").contains("aria-invalid=\"true\"");
-        assertThat(page).contains(FEL);
+        assertThat(page).contains(DATE_ERROR);
     }
 
     private static String dateInput(String html) {
@@ -123,8 +123,8 @@ public class PurchaseDateSteps {
     }
 
     private void register() {
-        testAccounts.register(KONTO, "testlösenord123");
-        owner = userRepository.findByUsername(KONTO).orElseThrow().id();
+        testAccounts.register(ACCOUNT, "testlösenord123");
+        owner = userRepository.findByUsername(ACCOUNT).orElseThrow().id();
         List<Wine> existing = wineService.listWines(owner);
         existing.forEach(wine -> wineService.removeWine(wine.id(), owner));
     }
@@ -134,7 +134,7 @@ public class PurchaseDateSteps {
     }
 
     private static MockHttpServletRequestBuilder form(MockHttpServletRequestBuilder request, String date) {
-        return request.with(user(KONTO)).with(csrf())
+        return request.with(user(ACCOUNT)).with(csrf())
                 .param("name", "Barolo")
                 .param("producer", "Pio Cesare")
                 .param("quantity", "3")
